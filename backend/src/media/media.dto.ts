@@ -1,0 +1,88 @@
+import type { Media } from '../database/schemas/media.schema.js';
+import { hashHex } from '../common/hash.js';
+
+type MediaLike = Media & { _id: unknown };
+
+export interface MediaDto {
+  id: string;
+  type: 'image' | 'video';
+  root: string;
+  path: string;
+  name: string;
+  category: string | null;
+  subcategory: string | null;
+  primaryTag: string | null;
+  tags: string[];
+  people: string[];
+  description: string | null;
+  favorite: boolean;
+  rating: number;
+  takenAt: string | null;
+  takenAtOffset: string | null;
+  location: { lat: number; lng: number } | null;
+  placeName: string | null;
+  width: number | null;
+  height: number | null;
+  durationSec: number | null;
+  sizeBytes: number;
+  motionPhoto: boolean;
+  inbox: boolean;
+  tooDeep: boolean;
+  thumbsReady: boolean;
+  /** Thumbnail URLs (relative to the server). */
+  thumbs: { small: string; medium: string; large: string };
+  /** Original file. */
+  fileUrl: string;
+  /** Best playable URL for videos (H.264 copy when the original is HEVC), null while transcoding. */
+  playbackUrl: string | null;
+  needsTranscode: boolean;
+}
+
+export function toMediaDto(doc: MediaLike): MediaDto {
+  const id = String(doc._id);
+  const v = hashHex(doc.hash).slice(0, 12);
+  const base = `/api/media/${id}`;
+  const fileUrl = `${base}/file?v=${v}`;
+  const [lng, lat] = doc.location?.coordinates ?? [];
+  return {
+    id,
+    type: doc.type,
+    root: doc.root,
+    path: doc.path,
+    name: doc.name,
+    category: doc.category,
+    subcategory: doc.subcategory,
+    primaryTag: doc.primaryTag,
+    tags: doc.tags ?? [],
+    people: doc.people ?? [],
+    description: doc.description,
+    favorite: doc.favorite,
+    rating: doc.rating,
+    takenAt: doc.takenAt ? new Date(doc.takenAt).toISOString() : null,
+    takenAtOffset: doc.takenAtOffset,
+    location: lat != null && lng != null ? { lat, lng } : null,
+    placeName: doc.placeName,
+    width: doc.width,
+    height: doc.height,
+    durationSec: doc.durationSec,
+    sizeBytes: doc.sizeBytes,
+    motionPhoto: doc.motionPhoto,
+    inbox: doc.inbox,
+    tooDeep: doc.tooDeep,
+    thumbsReady: doc.thumbsReady,
+    thumbs: {
+      small: `${base}/thumb?size=320&v=${v}`,
+      medium: `${base}/thumb?size=640&v=${v}`,
+      large: `${base}/thumb?size=1600&v=${v}`,
+    },
+    fileUrl,
+    playbackUrl:
+      doc.type !== 'video' ? null : !doc.needsTranscode ? fileUrl : doc.transcodeReady ? `${base}/file?variant=h264&v=${v}` : null,
+    needsTranscode: doc.needsTranscode,
+  };
+}
+
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}

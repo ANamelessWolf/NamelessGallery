@@ -1,0 +1,71 @@
+/**
+ * Maintenance commands that run in-process (no worker needed):
+ *
+ *   node dist/cli.js scan [--force] [--root Main]
+ *   node dist/cli.js thumbs --missing | --all
+ *   node dist/cli.js report
+ */
+import { Logger } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { getModelToken } from '@nestjs/mongoose';
+import type { Model } from 'mongoose';
+import { Media } from './database/schemas/media.schema.js';
+import { MediaProcessingService } from './jobs/media-processing.service.js';
+import { runPool, SCAN_REPORT_KEY, ScannerService } from './library/scanner.service.js';
+import { SettingsService } from './settings/settings.service.js';
+import { WorkerCoreModule } from './worker.module.js';
+
+const logger = new Logger('CLI');
+
+async function main(argv: string[]) {
+  const [command, ...args] = argv;
+  const flag = (name: string) => args.includes(`--${name}`);
+  const option = (name: string) => {
+    const i = args.indexOf(`--${name}`);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+
+  if (!command || !['scan', 'thumbs', 'report'].includes(command)) {
+    console.log('Usage: cli.js scan [--force] [--root <name>] | thumbs --missing|--all | report');
+    process.exitCode = 2;
+    return;
+  }
+
+  const app = await NestFactory.createApplicationContext(WorkerCoreModule, { logger: ['log', 'warn', 'error'] });
+  try {
+    if (command === 'scan') {
+      const root = option('root');
+      const report = await app.get(ScannerService).scan({
+        force: flag('force'),
+        roots: root ? [root] : undefined,
+        onProgress: (p) => logger.log(`${p.root}: ${p.processed} files`),
+      });
+      console.log(JSON.stringify({ ...report, needThumbs: report.needThumbs.length }, null, 2));
+    } else if (command === 'thumbs') {
+      const all = flag('all');
+      if (!all && !flag('missing')) throw new Error('Pass --missing or --all');
+      const media = app.get<Model<Media>>(getModelToken(Media.name));
+      const processing = app.get(MediaProcessingService);
+      const filter = all ? { missing: false } : { missing: false, thumbsReady: false };
+      const ids = (await media.find(filter, { _id: 1 }).lean()).map((d) => String(d._id));
+      logger.log(`Generating thumbnails for ${ids.length} items`);
+      const totals: Record<string, number> = {};
+      let done = 0;
+      await runPool(ids, 2, async (id) => {
+        const result = await processing.generateThumbs(id, all);
+        totals[result] = (totals[result] ?? 0) + 1;
+        if (++done % 25 === 0) logger.log(`${done}/${ids.length}`);
+      });
+      console.log(JSON.stringify(totals));
+    } else {
+      console.log(JSON.stringify(await app.get(SettingsService).get(SCAN_REPORT_KEY), null, 2));
+    }
+  } finally {
+    await app.close();
+  }
+}
+
+main(process.argv.slice(2)).catch((err) => {
+  logger.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});

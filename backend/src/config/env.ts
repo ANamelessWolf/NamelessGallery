@@ -1,0 +1,85 @@
+import { z } from 'zod';
+
+/** Parses "Main=/media/Main,Videos=/media/Videos" into an ordered map. */
+function parseRoots(value: string): Record<string, string> {
+  const roots: Record<string, string> = {};
+  for (const part of value.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) throw new Error(`Invalid MEDIA_ROOTS entry "${trimmed}" (expected Name=/path)`);
+    roots[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
+  }
+  return roots;
+}
+
+const csv = (value: string) =>
+  value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+const EnvSchema = z.object({
+  PORT: z.coerce.number().int().default(3000),
+  MONGO_URL: z.string().default('mongodb://localhost:27017/nameless_gallery'),
+  REDIS_HOST: z.string().default('localhost'),
+  REDIS_PORT: z.coerce.number().int().default(6379),
+  MEDIA_MODE: z.enum(['ro', 'rw']).default('ro'),
+  MEDIA_ROOTS: z.string().default('Main=/media/Main').transform(parseRoots),
+  LIBRARY_ROOT: z.string().default('Main'),
+  THUMBS_DIR: z.string().default('/data/thumbs'),
+  WEB_DIR: z.string().optional(),
+  PAIRING_SECRET: z.string().min(8, 'PAIRING_SECRET must be at least 8 characters'),
+  INBOX_FOLDERS: z.string().default('Camera Roll').transform(csv),
+  UNSORTED_FOLDER: z.string().default('_Por clasificar'),
+  SCAN_INTERVAL_MINUTES: z.coerce.number().min(0).default(60),
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
+  TZ: z.string().optional(),
+});
+
+export type AppConfig = {
+  port: number;
+  mongoUrl: string;
+  redis: { host: string; port: number };
+  mediaMode: 'ro' | 'rw';
+  /** Root name -> absolute path inside the container. */
+  roots: Record<string, string>;
+  /** Name of the root that holds the organized library (categories). */
+  libraryRoot: string;
+  thumbsDir: string;
+  webDir?: string;
+  pairingSecret: string;
+  inboxFolders: string[];
+  unsortedFolder: string;
+  scanIntervalMinutes: number;
+  workerConcurrency: number;
+  timeZone?: string;
+};
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const parsed = EnvSchema.safeParse(env);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n');
+    throw new Error(`Invalid environment:\n${issues}`);
+  }
+  const e = parsed.data;
+  if (!e.MEDIA_ROOTS[e.LIBRARY_ROOT]) {
+    throw new Error(`LIBRARY_ROOT "${e.LIBRARY_ROOT}" is not declared in MEDIA_ROOTS`);
+  }
+  return {
+    port: e.PORT,
+    mongoUrl: e.MONGO_URL,
+    redis: { host: e.REDIS_HOST, port: e.REDIS_PORT },
+    mediaMode: e.MEDIA_MODE,
+    roots: e.MEDIA_ROOTS,
+    libraryRoot: e.LIBRARY_ROOT,
+    thumbsDir: e.THUMBS_DIR,
+    webDir: e.WEB_DIR,
+    pairingSecret: e.PAIRING_SECRET,
+    inboxFolders: e.INBOX_FOLDERS,
+    unsortedFolder: e.UNSORTED_FOLDER,
+    scanIntervalMinutes: e.SCAN_INTERVAL_MINUTES,
+    workerConcurrency: e.WORKER_CONCURRENCY,
+    timeZone: e.TZ,
+  };
+}

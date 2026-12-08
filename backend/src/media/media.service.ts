@@ -1,0 +1,76 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { isValidObjectId, Model } from 'mongoose';
+import { decodeCursor, encodeCursor } from '../common/cursor.js';
+import { Media } from '../database/schemas/media.schema.js';
+import { Tag } from '../database/schemas/tag.schema.js';
+import { afterDateCursor, buildMediaFilter, type DateCursor, type MediaQuery } from './media-query.js';
+import { toMediaDto, type MediaDto, type Page } from './media.dto.js';
+
+@Injectable()
+export class MediaService {
+  constructor(
+    @InjectModel(Media.name) private readonly media: Model<Media>,
+    @InjectModel(Tag.name) private readonly tags: Model<Tag>,
+  ) {}
+
+  async search(query: MediaQuery): Promise<Page<MediaDto>> {
+    const filter = buildMediaFilter(query);
+    const cursor = decodeCursor<DateCursor>(query.cursor);
+    const finalFilter = cursor ? { $and: [filter, afterDateCursor(cursor)] } : filter;
+    const docs = await this.media
+      .find(finalFilter)
+      .sort({ takenAt: -1, _id: -1 })
+      .limit(query.limit + 1)
+      .lean();
+    const hasMore = docs.length > query.limit;
+    const items = docs.slice(0, query.limit);
+    const last = items.at(-1);
+    return {
+      items: items.map(toMediaDto),
+      nextCursor:
+        hasMore && last
+          ? encodeCursor({ t: last.takenAt ? new Date(last.takenAt).toISOString() : null, id: String(last._id) } satisfies DateCursor)
+          : null,
+    };
+  }
+
+  async findDoc(id: string) {
+    if (!isValidObjectId(id)) throw new NotFoundException('Media not found');
+    const doc = await this.media.findById(id).lean();
+    if (!doc) throw new NotFoundException('Media not found');
+    return doc;
+  }
+
+  async get(id: string): Promise<MediaDto & { duplicates: number }> {
+    const doc = await this.findDoc(id);
+    const duplicates = (await this.media.countDocuments({ hash: doc.hash, missing: false })) - 1;
+    return { ...toMediaDto(doc), duplicates };
+  }
+
+  /** All topic tags and people with usage counts. */
+  async listTags(): Promise<{ topics: Array<{ name: string; count: number }>; people: Array<{ name: string; count: number }> }> {
+    const [topics, people, kinds] = await Promise.all([
+      this.media.aggregate<{ _id: string; count: number }>([
+        { $match: { missing: false } },
+        { $unwind: '$tags' },
+        { $group: { _id: '$tags', count: { $sum: 1 } } },
+        { $sort: { count: -1, _id: 1 } },
+      ]),
+      this.media.aggregate<{ _id: string; count: number }>([
+        { $match: { missing: false } },
+        { $unwind: '$people' },
+        { $group: { _id: '$people', count: { $sum: 1 } } },
+        { $sort: { count: -1, _id: 1 } },
+      ]),
+      this.tags.find({}, { key: 1, name: 1, kind: 1 }).lean(),
+    ]);
+    const declaredPeople = kinds.filter((k) => k.kind === 'person');
+    const peopleMap = new Map(people.map((p) => [p._id.toLowerCase(), { name: p._id, count: p.count }]));
+    for (const p of declaredPeople) if (!peopleMap.has(p.key)) peopleMap.set(p.key, { name: p.name, count: 0 });
+    return {
+      topics: topics.map((t) => ({ name: t._id, count: t.count })),
+      people: [...peopleMap.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+    };
+  }
+}
