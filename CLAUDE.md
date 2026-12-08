@@ -47,6 +47,7 @@ cd backend && npm test && npm run build && npm run typecheck
 cd web && npm run build && npm test
 # mobile
 cd mobile && flutter analyze && flutter test
+npm run mobile:apk   # from the root: release APK -> mobile/build/app/outputs/flutter-apk/app-release.apk
 # full stack
 docker compose --profile app up -d --build
 ```

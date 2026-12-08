@@ -1,0 +1,9 @@
+{
+  "name": "nameless-gallery",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Root scripts for the NamelessGallery monorepo (backend, web, mobile)",
+  "scripts": {
+    "mobile:apk": "cd mobile && flutter pub get && flutter build apk --release"
+  }
+}

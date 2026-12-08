@@ -29,4 +29,6 @@ flutter test
 flutter run            # or: flutter build apk --debug
 ```
 
+Release APK from the repository root: `npm run mobile:apk` (output: `mobile/build/app/outputs/flutter-apk/app-release.apk`). It is signed with the debug key until a release keystore is configured.
+
 `android/gradle.properties` sets `kotlin.incremental=false` because the project lives on a different drive than the Pub cache, which breaks Kotlin's incremental cache on Windows.
