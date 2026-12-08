@@ -1,0 +1,32 @@
+# NamelessGallery — Android client
+
+Flutter app for phones and tablets. It talks to the NamelessGallery API on the local network (or over Tailscale).
+
+## Features
+
+- Feed, category profiles, combinable search (text, category, tags, people, dates, type, favorites).
+- Full-screen viewer with pinch zoom, video playback (HEVC is served as H.264 by the server) and an info sheet.
+- Map with server-side clusters (`GET /api/map`), tap a cluster to see its photos.
+- Responsive layout: bottom navigation on phones, navigation rail at ≥ 840 dp (tablet landscape).
+
+## Pairing
+
+On first run the app asks for a server:
+
+- **QR code**: in the web app open Settings → Devices → Create device and show QR, then scan it.
+- **Manual**: enter the server address (e.g. `192.168.1.10:3000`) and the `PAIRING_SECRET`.
+
+The device token is stored with `flutter_secure_storage`. Plain HTTP is accepted only for private, link-local, Tailscale (`100.64.0.0/10`, `*.ts.net`) and `.local` addresses; anything else must be HTTPS.
+
+From the Android emulator the host machine is `10.0.2.2` (e.g. `10.0.2.2:3080`).
+
+## Development
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter run            # or: flutter build apk --debug
+```
+
+`android/gradle.properties` sets `kotlin.incremental=false` because the project lives on a different drive than the Pub cache, which breaks Kotlin's incremental cache on Windows.

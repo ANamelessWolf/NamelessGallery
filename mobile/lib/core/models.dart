@@ -1,0 +1,294 @@
+/// DTOs mirrored from the API (see docs/api.md).
+library;
+
+List<String> _strings(dynamic v) => (v as List<dynamic>? ?? const []).map((e) => e.toString()).toList();
+double? _double(dynamic v) => v == null ? null : (v as num).toDouble();
+int? _int(dynamic v) => v == null ? null : (v as num).toInt();
+
+class MediaThumbs {
+  MediaThumbs({required this.small, required this.medium, required this.large});
+  factory MediaThumbs.fromJson(Map<String, dynamic> j) =>
+      MediaThumbs(small: j['small'] as String, medium: j['medium'] as String, large: j['large'] as String);
+  final String small;
+  final String medium;
+  final String large;
+}
+
+class MediaItem {
+  MediaItem({
+    required this.id,
+    required this.type,
+    required this.root,
+    required this.path,
+    required this.name,
+    required this.category,
+    required this.subcategory,
+    required this.primaryTag,
+    required this.tags,
+    required this.people,
+    required this.description,
+    required this.favorite,
+    required this.takenAt,
+    required this.takenAtOffset,
+    required this.lat,
+    required this.lng,
+    required this.placeName,
+    required this.width,
+    required this.height,
+    required this.durationSec,
+    required this.sizeBytes,
+    required this.motionPhoto,
+    required this.inbox,
+    required this.thumbs,
+    required this.fileUrl,
+    required this.playbackUrl,
+  });
+
+  factory MediaItem.fromJson(Map<String, dynamic> j) {
+    final loc = j['location'] as Map<String, dynamic>?;
+    return MediaItem(
+      id: j['id'] as String,
+      type: j['type'] as String,
+      root: j['root'] as String,
+      path: j['path'] as String,
+      name: j['name'] as String,
+      category: j['category'] as String?,
+      subcategory: j['subcategory'] as String?,
+      primaryTag: j['primaryTag'] as String?,
+      tags: _strings(j['tags']),
+      people: _strings(j['people']),
+      description: j['description'] as String?,
+      favorite: j['favorite'] as bool? ?? false,
+      takenAt: j['takenAt'] == null ? null : DateTime.parse(j['takenAt'] as String),
+      takenAtOffset: j['takenAtOffset'] as String?,
+      lat: _double(loc?['lat']),
+      lng: _double(loc?['lng']),
+      placeName: j['placeName'] as String?,
+      width: _int(j['width']),
+      height: _int(j['height']),
+      durationSec: _double(j['durationSec']),
+      sizeBytes: _int(j['sizeBytes']) ?? 0,
+      motionPhoto: j['motionPhoto'] as bool? ?? false,
+      inbox: j['inbox'] as bool? ?? false,
+      thumbs: MediaThumbs.fromJson(j['thumbs'] as Map<String, dynamic>),
+      fileUrl: j['fileUrl'] as String,
+      playbackUrl: j['playbackUrl'] as String?,
+    );
+  }
+
+  final String id;
+  final String type;
+  final String root;
+  final String path;
+  final String name;
+  final String? category;
+  final String? subcategory;
+  final String? primaryTag;
+  final List<String> tags;
+  final List<String> people;
+  final String? description;
+  final bool favorite;
+  final DateTime? takenAt;
+  final String? takenAtOffset;
+  final double? lat;
+  final double? lng;
+  final String? placeName;
+  final int? width;
+  final int? height;
+  final double? durationSec;
+  final int sizeBytes;
+  final bool motionPhoto;
+  final bool inbox;
+  final MediaThumbs thumbs;
+  final String fileUrl;
+  final String? playbackUrl;
+
+  bool get isVideo => type == 'video';
+  double get aspectRatio => (width != null && height != null && height! > 0) ? width! / height! : 1;
+
+  /// Capture time shifted to the offset where it was taken (displayed as UTC).
+  DateTime? get localTakenAt {
+    final t = takenAt;
+    if (t == null) return null;
+    final m = RegExp(r'^([+-])(\d{2}):(\d{2})$').firstMatch(takenAtOffset ?? '');
+    if (m == null) return t.toLocal();
+    final minutes = (m.group(1) == '-' ? -1 : 1) * (int.parse(m.group(2)!) * 60 + int.parse(m.group(3)!));
+    return t.toUtc().add(Duration(minutes: minutes));
+  }
+}
+
+class PageResult<T> {
+  PageResult(this.items, this.nextCursor, {this.seed});
+  final List<T> items;
+  final String? nextCursor;
+  final String? seed;
+}
+
+class NameCount {
+  NameCount(this.name, this.count);
+  factory NameCount.fromJson(Map<String, dynamic> j) => NameCount(j['name'] as String, (j['count'] as num).toInt());
+  final String name;
+  final int count;
+}
+
+class CategorySummary {
+  CategorySummary({
+    required this.name,
+    required this.count,
+    required this.photos,
+    required this.videos,
+    required this.cover,
+    required this.subcategories,
+  });
+  factory CategorySummary.fromJson(Map<String, dynamic> j) => CategorySummary(
+    name: j['name'] as String,
+    count: (j['count'] as num).toInt(),
+    photos: (j['photos'] as num).toInt(),
+    videos: (j['videos'] as num).toInt(),
+    cover: j['cover'] == null ? null : MediaItem.fromJson(j['cover'] as Map<String, dynamic>),
+    subcategories: (j['subcategories'] as num).toInt(),
+  );
+  final String name;
+  final int count;
+  final int photos;
+  final int videos;
+  final MediaItem? cover;
+  final int subcategories;
+}
+
+class SubcategorySummary {
+  SubcategorySummary({required this.name, required this.count, required this.cover});
+  factory SubcategorySummary.fromJson(Map<String, dynamic> j) => SubcategorySummary(
+    name: j['name'] as String?,
+    count: (j['count'] as num).toInt(),
+    cover: j['cover'] == null ? null : MediaItem.fromJson(j['cover'] as Map<String, dynamic>),
+  );
+  final String? name;
+  final int count;
+  final MediaItem? cover;
+}
+
+class CategoryProfile {
+  CategoryProfile({required this.category, required this.subcategories, required this.tags, required this.people});
+  factory CategoryProfile.fromJson(Map<String, dynamic> j) => CategoryProfile(
+    category: CategorySummary.fromJson(j['category'] as Map<String, dynamic>),
+    subcategories: (j['subcategories'] as List<dynamic>)
+        .map((e) => SubcategorySummary.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    tags: (j['tags'] as List<dynamic>).map((e) => NameCount.fromJson(e as Map<String, dynamic>)).toList(),
+    people: (j['people'] as List<dynamic>).map((e) => NameCount.fromJson(e as Map<String, dynamic>)).toList(),
+  );
+  final CategorySummary category;
+  final List<SubcategorySummary> subcategories;
+  final List<NameCount> tags;
+  final List<NameCount> people;
+}
+
+class MapCluster {
+  MapCluster({
+    required this.lat,
+    required this.lng,
+    required this.count,
+    required this.cover,
+    required this.placeName,
+    required this.bbox,
+  });
+  factory MapCluster.fromJson(Map<String, dynamic> j) => MapCluster(
+    lat: (j['lat'] as num).toDouble(),
+    lng: (j['lng'] as num).toDouble(),
+    count: (j['count'] as num).toInt(),
+    cover: MediaItem.fromJson(j['cover'] as Map<String, dynamic>),
+    placeName: j['placeName'] as String?,
+    bbox: (j['bbox'] as List<dynamic>).map((e) => (e as num).toDouble()).toList(),
+  );
+  final double lat;
+  final double lng;
+  final int count;
+  final MediaItem cover;
+  final String? placeName;
+
+  /// [west, south, east, north]
+  final List<double> bbox;
+}
+
+/// Filters for GET /api/media. Null / empty values are omitted.
+class MediaFilters {
+  const MediaFilters({
+    this.category,
+    this.sub,
+    this.tags = const [],
+    this.people = const [],
+    this.q,
+    this.from,
+    this.to,
+    this.type,
+    this.favorite,
+    this.bbox,
+  });
+
+  /// Sentinel for files placed directly in a category.
+  static const noSubcategory = '__none__';
+
+  final String? category;
+  final String? sub;
+  final List<String> tags;
+  final List<String> people;
+  final String? q;
+  final DateTime? from;
+  final DateTime? to;
+  final String? type;
+  final bool? favorite;
+  final List<double>? bbox;
+
+  bool get isEmpty =>
+      category == null &&
+      sub == null &&
+      tags.isEmpty &&
+      people.isEmpty &&
+      (q == null || q!.isEmpty) &&
+      from == null &&
+      to == null &&
+      type == null &&
+      favorite == null &&
+      bbox == null;
+
+  String _date(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Map<String, dynamic> toQuery() => {
+    if (category != null) 'category': category,
+    if (sub != null) 'sub': sub,
+    if (tags.isNotEmpty) 'tags': tags.join(','),
+    if (people.isNotEmpty) 'person': people.join(','),
+    if (q != null && q!.isNotEmpty) 'q': q,
+    if (from != null) 'from': _date(from!),
+    if (to != null) 'to': _date(to!),
+    if (type != null) 'type': type,
+    if (favorite != null) 'favorite': favorite.toString(),
+    if (bbox != null) 'bbox': bbox!.join(','),
+  };
+
+  MediaFilters copyWith({
+    String? category,
+    String? sub,
+    List<String>? tags,
+    List<String>? people,
+    String? q,
+    DateTime? from,
+    DateTime? to,
+    String? type,
+    bool? favorite,
+    bool clearSub = false,
+  }) => MediaFilters(
+    category: category ?? this.category,
+    sub: clearSub ? null : (sub ?? this.sub),
+    tags: tags ?? this.tags,
+    people: people ?? this.people,
+    q: q ?? this.q,
+    from: from ?? this.from,
+    to: to ?? this.to,
+    type: type ?? this.type,
+    favorite: favorite ?? this.favorite,
+    bbox: bbox,
+  );
+}

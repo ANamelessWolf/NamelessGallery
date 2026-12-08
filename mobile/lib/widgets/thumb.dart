@@ -1,0 +1,68 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/models.dart';
+import '../core/session.dart';
+
+enum ThumbSize { small, medium, large }
+
+/// Thumbnail with disk cache. URLs carry a content-hash version, so cached
+/// files never go stale.
+class MediaThumb extends StatelessWidget {
+  const MediaThumb({
+    super.key,
+    required this.media,
+    this.size = ThumbSize.small,
+    this.fit = BoxFit.cover,
+    this.showBadges = true,
+  });
+
+  final MediaItem media;
+  final ThumbSize size;
+  final BoxFit fit;
+  final bool showBadges;
+
+  String _path() => switch (size) {
+    ThumbSize.small => media.thumbs.small,
+    ThumbSize.medium => media.thumbs.medium,
+    ThumbSize.large => media.thumbs.large,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.read<Session>();
+    final scheme = Theme.of(context).colorScheme;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        CachedNetworkImage(
+          imageUrl: session.resolve(_path()),
+          httpHeaders: session.authHeaders,
+          fit: fit,
+          fadeInDuration: const Duration(milliseconds: 150),
+          placeholder: (_, _) => ColoredBox(color: scheme.surfaceContainerHighest),
+          errorWidget: (_, _, _) => ColoredBox(
+            color: scheme.surfaceContainerHighest,
+            child: Icon(
+              media.isVideo ? Icons.movie_outlined : Icons.image_not_supported_outlined,
+              color: scheme.outline,
+            ),
+          ),
+        ),
+        if (showBadges && media.isVideo)
+          const Positioned(
+            top: 4,
+            right: 4,
+            child: Icon(Icons.play_circle_fill, color: Colors.white, size: 20, shadows: [Shadow(blurRadius: 4)]),
+          ),
+        if (showBadges && media.favorite)
+          const Positioned(
+            top: 4,
+            left: 4,
+            child: Icon(Icons.star, color: Colors.amber, size: 16, shadows: [Shadow(blurRadius: 4)]),
+          ),
+      ],
+    );
+  }
+}

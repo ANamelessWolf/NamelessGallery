@@ -1,0 +1,140 @@
+import 'package:dio/dio.dart';
+
+import 'models.dart';
+import 'session.dart';
+
+class ApiException implements Exception {
+  ApiException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+  bool get unauthorized => statusCode == 401;
+  @override
+  String toString() => message;
+}
+
+/// Thin client for the NamelessGallery API. Uses the session's server and token.
+class ApiClient {
+  ApiClient(this.session, {Dio? dio}) : _dio = dio ?? Dio() {
+    _dio.options
+      ..connectTimeout = const Duration(seconds: 8)
+      ..receiveTimeout = const Duration(seconds: 30);
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          options.baseUrl = '${session.server ?? ''}/api';
+          options.headers.addAll(session.authHeaders);
+          handler.next(options);
+        },
+      ),
+    );
+  }
+
+  final Session session;
+  final Dio _dio;
+
+  /// Called when the server rejects the token (device revoked).
+  void Function()? onUnauthorized;
+
+  Future<T> _call<T>(Future<Response<dynamic>> Function() request, T Function(dynamic data) parse) async {
+    try {
+      final res = await request();
+      return parse(res.data);
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == 401) onUnauthorized?.call();
+      final data = e.response?.data;
+      final message = data is Map && data['message'] != null
+          ? (data['message'] is List ? (data['message'] as List).join(', ') : data['message'].toString())
+          : switch (e.type) {
+              DioExceptionType.connectionTimeout || DioExceptionType.connectionError => 'Cannot reach the server',
+              DioExceptionType.receiveTimeout => 'The server took too long to answer',
+              _ => e.message ?? 'Request failed',
+            };
+      throw ApiException(message, statusCode: status);
+    }
+  }
+
+  static PageResult<MediaItem> _page(dynamic data) {
+    final j = data as Map<String, dynamic>;
+    return PageResult(
+      (j['items'] as List<dynamic>).map((e) => MediaItem.fromJson(e as Map<String, dynamic>)).toList(),
+      j['nextCursor'] as String?,
+      seed: j['seed'] as String?,
+    );
+  }
+
+  /// Pairs with the server's pairing secret (manual setup) and returns the device token.
+  Future<String> pair(String server, String secret, String deviceName) async {
+    try {
+      final res = await Dio().post<Map<String, dynamic>>(
+        '$server/api/auth/pair',
+        data: {'secret': secret, 'name': deviceName},
+        options: Options(sendTimeout: const Duration(seconds: 8), receiveTimeout: const Duration(seconds: 8)),
+      );
+      return res.data!['token'] as String;
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      throw ApiException(
+        status == 401
+            ? 'Wrong pairing secret'
+            : status == 429
+            ? 'Too many attempts, wait a minute'
+            : 'Cannot reach the server',
+        statusCode: status,
+      );
+    }
+  }
+
+  /// Checks a server + token pair before saving it.
+  Future<String> verify(String server, String token) async {
+    try {
+      final res = await Dio().get<Map<String, dynamic>>(
+        '$server/api/auth/me',
+        options: Options(headers: {'Authorization': 'Bearer $token'}, receiveTimeout: const Duration(seconds: 8)),
+      );
+      return res.data!['name'] as String;
+    } on DioException catch (e) {
+      throw ApiException(
+        e.response?.statusCode == 401 ? 'This device token is not valid' : 'Cannot reach the server',
+        statusCode: e.response?.statusCode,
+      );
+    }
+  }
+
+  Future<PageResult<MediaItem>> feed({String? seed, String? cursor, int limit = 24}) =>
+      _call(() => _dio.get('/feed', queryParameters: {'seed': ?seed, 'cursor': ?cursor, 'limit': limit}), _page);
+
+  Future<List<CategorySummary>> categories() => _call(
+    () => _dio.get('/categories'),
+    (d) => (d as List<dynamic>).map((e) => CategorySummary.fromJson(e as Map<String, dynamic>)).toList(),
+  );
+
+  Future<CategoryProfile> category(String name) => _call(
+    () => _dio.get('/categories/${Uri.encodeComponent(name)}'),
+    (d) => CategoryProfile.fromJson(d as Map<String, dynamic>),
+  );
+
+  Future<PageResult<MediaItem>> media(MediaFilters filters, {String? cursor, int limit = 60}) => _call(
+    () => _dio.get('/media', queryParameters: {...filters.toQuery(), 'cursor': ?cursor, 'limit': limit}),
+    _page,
+  );
+
+  Future<({List<NameCount> topics, List<NameCount> people})> tags() => _call(() => _dio.get('/media/tags'), (d) {
+    final j = d as Map<String, dynamic>;
+    List<NameCount> list(String k) =>
+        (j[k] as List<dynamic>).map((e) => NameCount.fromJson(e as Map<String, dynamic>)).toList();
+    return (topics: list('topics'), people: list('people'));
+  });
+
+  Future<MediaItem> item(String id) =>
+      _call(() => _dio.get('/media/$id'), (d) => MediaItem.fromJson(d as Map<String, dynamic>));
+
+  Future<List<MapCluster>> mapClusters(List<double> bbox, int zoom) => _call(
+    () => _dio.get('/map', queryParameters: {'bbox': bbox.join(','), 'zoom': zoom}),
+    (d) => ((d as Map<String, dynamic>)['clusters'] as List<dynamic>)
+        .map((e) => MapCluster.fromJson(e as Map<String, dynamic>))
+        .toList(),
+  );
+
+  Future<void> sync() => _call(() => _dio.post('/library/scan', data: <String, dynamic>{}), (_) {});
+}

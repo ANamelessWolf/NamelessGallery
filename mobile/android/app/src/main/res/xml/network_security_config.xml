@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The gallery server lives on the LAN (or Tailscale) and usually has no TLS
+  certificate, so cleartext HTTP is permitted at the platform level. The app
+  itself only accepts plain HTTP for private / Tailscale addresses
+  (lib/core/server_url.dart) and requires HTTPS for anything else.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
