@@ -20,6 +20,7 @@ import {
   Source,
   TagInfo,
   UserSettings,
+  FeedPeriod,
 } from './models';
 
 export function toParams(values: Record<string, unknown>): HttpParams {
@@ -39,8 +40,8 @@ export function toParams(values: Record<string, unknown>): HttpParams {
 export class ApiService {
   private readonly http = inject(HttpClient);
 
-  feed(seed: string | null, cursor: string | null, limit = 24): Observable<FeedPage> {
-    return this.http.get<FeedPage>('/api/feed', { params: toParams({ seed, cursor, limit }) });
+  feed(seed: string | null, cursor: string | null, period: FeedPeriod | null = null, limit = 24): Observable<FeedPage> {
+    return this.http.get<FeedPage>('/api/feed', { params: toParams({ seed, cursor, period, limit }) });
   }
 
   categories(): Observable<CategorySummary[]> {

@@ -5,7 +5,10 @@ import { decodeCursor, encodeCursor } from '../common/cursor.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { toMediaDto, type MediaDto } from '../media/media.dto.js';
 import { MediaService } from '../media/media.service.js';
+import { InjectConfig } from '../config/config.module.js';
+import type { AppConfig } from '../config/env.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { periodFilter, type FeedPeriod } from './feed-period.js';
 import { bucketRange, nextFeedPage, type BucketQuery, type FeedCursor } from './feed.algorithm.js';
 
 @Injectable()
@@ -14,21 +17,30 @@ export class FeedService {
     @InjectModel(Media.name) private readonly media: Model<Media>,
     private readonly mediaService: MediaService,
     private readonly settings: SettingsService,
+    @InjectConfig() private readonly config: AppConfig,
   ) {}
 
-  async page(input: { seed?: string; cursor?: string; limit: number }): Promise<{
+  async page(input: { seed?: string; cursor?: string; limit: number; period?: FeedPeriod }): Promise<{
     mode: 'mixed' | 'chronological';
+    period: FeedPeriod | null;
     seed: string;
     items: MediaDto[];
     nextCursor: string | null;
   }> {
     const settings = await this.settings.getUserSettings();
     const seed = input.seed || Math.random().toString(36).slice(2, 10);
+    const period = input.period ?? null;
+    const timeZone = this.config.timeZone || 'UTC';
 
     if (settings.feedMode === 'chronological') {
-      const page = await this.mediaService.search({ cursor: input.cursor, limit: input.limit, tags: [], person: [], bbox: undefined });
-      return { mode: 'chronological', seed, ...page };
+      const extra = period ? periodFilter(period, Date.now(), timeZone) : undefined;
+      const page = await this.mediaService.search({ cursor: input.cursor, limit: input.limit, tags: [], person: [], bbox: undefined }, extra);
+      return { mode: 'chronological', period, seed, ...page };
     }
+
+    const cursor = decodeCursor<FeedCursor>(input.cursor);
+    // The period is fixed for the whole session, like the bucket boundaries.
+    const extra = period ? periodFilter(period, cursor?.now ?? Date.now(), timeZone) : null;
 
     const query: BucketQuery<Media & { _id: unknown }> = async (bucket, range, limit, now) => {
       const { from, to } = bucketRange(bucket, now);
@@ -43,18 +55,24 @@ export class FeedService {
       // Items without a date belong to "older".
       if (bucket === 'older') filter.$or = [{ takenAt }, { takenAt: null }];
       else filter.takenAt = takenAt;
-      return this.media.find(filter).sort({ shuffleKey: 1, _id: 1 }).limit(limit).lean();
+      return this.media
+        .find(extra ? { $and: [filter, extra] } : filter)
+        .sort({ shuffleKey: 1, _id: 1 })
+        .limit(limit)
+        .lean();
     };
 
     const result = await nextFeedPage({
       seed,
-      cursor: decodeCursor<FeedCursor>(input.cursor),
+      cursor,
+      now: cursor?.now,
       limit: input.limit,
       weights: settings.feedWeights,
       query,
     });
     return {
       mode: 'mixed',
+      period,
       seed,
       items: result.items.map(toMediaDto),
       nextCursor: result.cursor ? encodeCursor(result.cursor) : null,

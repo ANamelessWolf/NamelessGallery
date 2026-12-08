@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model } from 'mongoose';
+import { isValidObjectId, Model, type QueryFilter } from 'mongoose';
 import { decodeCursor, encodeCursor } from '../common/cursor.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { Tag } from '../database/schemas/tag.schema.js';
@@ -17,8 +17,10 @@ export class MediaService {
     @InjectConfig() private readonly config: AppConfig,
   ) {}
 
-  async search(query: MediaQuery): Promise<Page<MediaDto>> {
-    const filter = buildMediaFilter(query);
+  /** `extra` adds conditions that are not query parameters (feed periods). */
+  async search(query: MediaQuery, extra?: QueryFilter<Media>): Promise<Page<MediaDto>> {
+    const base = buildMediaFilter(query);
+    const filter = extra ? { $and: [base, extra] } : base;
     const cursor = decodeCursor<DateCursor>(query.cursor);
     const finalFilter = cursor ? { $and: [filter, afterDateCursor(cursor)] } : filter;
     const docs = await this.media

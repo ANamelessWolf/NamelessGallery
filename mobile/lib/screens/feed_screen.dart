@@ -10,6 +10,9 @@ import '../widgets/media_grid.dart';
 import '../widgets/thumb.dart';
 import 'viewer_screen.dart';
 
+/// Feed filters: this week / this month (in any year) and this year.
+const feedPeriods = <(String?, String)>[(null, 'All'), ('week', 'This week'), ('month', 'This month'), ('year', 'This year')];
+
 /// Instagram-like feed: one post per item, shuffled by a session seed.
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key});
@@ -20,10 +23,11 @@ class FeedScreen extends StatefulWidget {
 
 class _FeedScreenState extends State<FeedScreen> {
   String? _seed;
+  String? _period;
   late final PagedController<MediaItem> _list = PagedController(_fetch)..addListener(_changed);
 
   Future<PageResult<MediaItem>> _fetch(String? cursor) async {
-    final page = await context.read<ApiClient>().feed(seed: _seed, cursor: cursor);
+    final page = await context.read<ApiClient>().feed(seed: _seed, cursor: cursor, period: _period);
     _seed = page.seed;
     return page;
   }
@@ -47,6 +51,12 @@ class _FeedScreenState extends State<FeedScreen> {
     await _list.reset();
   }
 
+  Future<void> _setPeriod(String? period) async {
+    if (period == _period) return;
+    setState(() => _period = period);
+    await _refresh();
+  }
+
   void _open(int i) => context.push('/viewer', extra: ViewerArgs(_list.items, i, loadMore: _list.loadMore));
 
   @override
@@ -61,6 +71,25 @@ class _FeedScreenState extends State<FeedScreen> {
           onNotification: (n) => loadMoreOnScroll(n, _list.loadMore),
           child: CustomScrollView(
             slivers: [
+              SliverToBoxAdapter(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                  child: Row(
+                    children: [
+                      for (final (value, label) in feedPeriods)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(label),
+                            selected: _period == value,
+                            onSelected: (_) => _setPeriod(value),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
               SliverList.builder(
                 itemCount: _list.items.length,
                 itemBuilder: (context, i) => Center(
@@ -75,7 +104,9 @@ class _FeedScreenState extends State<FeedScreen> {
                 error: _list.error,
                 onRetry: _list.loadMore,
                 isEmpty: _list.items.isEmpty,
-                emptyText: 'Nothing here yet. Press Sync in the web app or wait for the next scan.',
+                emptyText: _period != null
+                    ? 'No photos for this period.'
+                    : 'Nothing here yet. Press Sync in the web app or wait for the next scan.',
               ),
             ],
           ),

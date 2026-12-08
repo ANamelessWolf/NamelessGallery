@@ -103,8 +103,11 @@ class ApiClient {
     }
   }
 
-  Future<PageResult<MediaItem>> feed({String? seed, String? cursor, int limit = 24}) =>
-      _call(() => _dio.get('/feed', queryParameters: {'seed': ?seed, 'cursor': ?cursor, 'limit': limit}), _page);
+  /// `period`: 'week' / 'month' (any year) or 'year' (this year); null = everything.
+  Future<PageResult<MediaItem>> feed({String? seed, String? cursor, String? period, int limit = 24}) => _call(
+    () => _dio.get('/feed', queryParameters: {'seed': ?seed, 'cursor': ?cursor, 'period': ?period, 'limit': limit}),
+    _page,
+  );
 
   Future<List<CategorySummary>> categories() => _call(
     () => _dio.get('/categories'),

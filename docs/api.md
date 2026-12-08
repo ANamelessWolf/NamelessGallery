@@ -21,7 +21,7 @@ Android QR payload: `namelessgallery://pair?server=<url-encoded base URL>&token=
 
 | Method | Path | Query | Notes |
 | --- | --- | --- | --- |
-| GET | `/feed` | `seed`, `cursor`, `limit` (≤100) | `{ mode, seed, items, nextCursor }`. Keep the returned `seed` for the session |
+| GET | `/feed` | `seed`, `cursor`, `limit` (≤100), `period` (`week`, `month`, `year`) | `{ mode, period, seed, items, nextCursor }`. Keep the returned `seed` for the session. `week` = the days of the current week (Mon–Sun) in any year, `month` = the current month in any year, `year` = the current year; judged by each photo's local capture date (`TZ` when it has no offset). Use a new seed when the period changes |
 | GET | `/categories` | | Profiles: name, counts, cover, number of highlights |
 | GET | `/categories/:name` | | Profile: summary, subcategories (highlights, `name: null` = "No subcategory"), top tags, people |
 | GET | `/media` | `category`, `sub` (`__none__` = no subcategory), `tags` (csv, all), `person` (csv, all), `q`, `from`, `to` (ISO date or datetime; a plain `to` date includes the whole day), `type` (`image`/`video`), `favorite`, `root`, `inbox`, `folder` (files directly in this root-relative folder), `bbox` (`west,south,east,north`), `cursor`, `limit` (≤200) | Newest first. `{ items, nextCursor }` |

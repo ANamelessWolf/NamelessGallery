@@ -40,8 +40,12 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
+/** Feed filter: this week / month (any year) or this year. */
+export type FeedPeriod = 'week' | 'month' | 'year';
+
 export interface FeedPage extends Page<Media> {
   mode: 'mixed' | 'chronological';
+  period: FeedPeriod | null;
   seed: string;
 }
 
