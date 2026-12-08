@@ -1,0 +1,331 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { posix } from 'node:path';
+import { isValidObjectId, Model, Types } from 'mongoose';
+import { folderFor, validateFolderName } from '../common/library-path.js';
+import { uniquePath } from '../common/safe-fs.js';
+import { Media } from '../database/schemas/media.schema.js';
+import { Operation, type OperationKind, type OperationStep } from '../database/schemas/operation.schema.js';
+import { Tag } from '../database/schemas/tag.schema.js';
+import { LibraryService } from '../library/library.service.js';
+import { JobsService } from '../queue/jobs.service.js';
+import {
+  applyChanges,
+  metadataDiff,
+  type Changes,
+  type EditableState,
+  type MetadataFields,
+} from './edit-state.js';
+import { canWriteMetadata } from './metadata-writer.js';
+
+export const MAX_PLAN_ITEMS = 5000;
+
+type MediaLean = Media & { _id: Types.ObjectId };
+
+export interface PlanItem {
+  mediaId: string;
+  name: string;
+  type: 'image' | 'video';
+  from: { root: string; path: string };
+  /** Destination when the file moves. */
+  to: { root: string; path: string } | null;
+  metadata: { before: Partial<MetadataFields>; after: Partial<MetadataFields> } | null;
+  /** Why nothing happens to this file. */
+  skipped: string | null;
+  warnings: string[];
+  /** Planned against this content hash. */
+  hash: string;
+  /** Undo only: the hash the file must have now. */
+  expectHash?: string;
+  /** Undo only: the hash before the undone step. */
+  restores?: string;
+}
+
+export interface Plan {
+  kind: OperationKind;
+  summary: string;
+  request: Record<string, unknown>;
+  writable: boolean;
+  items: PlanItem[];
+  counts: { total: number; moves: number; metadata: number; skipped: number };
+  warnings: string[];
+  undoOf?: string;
+}
+
+/** Editable state of an indexed file. */
+export function stateOf(doc: Media): EditableState {
+  const coords = doc.location?.coordinates;
+  return {
+    tags: doc.tags ?? [],
+    people: doc.people ?? [],
+    description: doc.description ?? null,
+    rating: doc.rating ?? 0,
+    takenAt: doc.takenAt ? new Date(doc.takenAt).toISOString() : null,
+    takenAtOffset: doc.takenAtOffset ?? null,
+    location: coords ? { lat: coords[1], lng: coords[0] } : null,
+    category: doc.category ?? null,
+    subcategory: doc.subcategory ?? null,
+    primaryTag: doc.primaryTag ?? null,
+  };
+}
+
+/** "Category" or "Category/Subcategory" -> parts, validated. */
+export function parseDestination(destination: string | null | undefined): { category: string | null; subcategory: string | null } {
+  if (!destination) return { category: null, subcategory: null };
+  const parts = destination.split('/').map((p) => p.trim()).filter(Boolean);
+  if (parts.length > 2) throw new BadRequestException('A destination is "Category" or "Category/Subcategory"');
+  for (const part of parts) {
+    const problem = validateFolderName(part);
+    if (problem) throw new BadRequestException(`Invalid destination "${destination}": ${problem}`);
+  }
+  return { category: parts[0] ?? null, subcategory: parts[1] ?? null };
+}
+
+/**
+ * Turns requests (bulk edit, import, undo) into plans: the exact list of
+ * moves and metadata writes, shown as a preview (dryRun) and stored as an
+ * operation when confirmed. Planning never touches files.
+ */
+@Injectable()
+export class PlannerService {
+  constructor(
+    @InjectModel(Media.name) private readonly media: Model<Media>,
+    @InjectModel(Tag.name) private readonly tagModel: Model<Tag>,
+    @InjectModel(Operation.name) private readonly operations: Model<Operation>,
+    private readonly library: LibraryService,
+    private readonly jobs: JobsService,
+  ) {}
+
+  private async personKeys(): Promise<Set<string>> {
+    return new Set((await this.tagModel.find({ kind: 'person' }, { key: 1 }).lean()).map((t) => t.key));
+  }
+
+  private async loadMedia(ids: string[]): Promise<MediaLean[]> {
+    const unique = [...new Set(ids)];
+    if (unique.length > MAX_PLAN_ITEMS) throw new BadRequestException(`At most ${MAX_PLAN_ITEMS} files per operation`);
+    const bad = unique.find((id) => !isValidObjectId(id));
+    if (bad) throw new BadRequestException(`Invalid media id "${bad}"`);
+    const docs = (await this.media.find({ _id: { $in: unique } }).lean()) as MediaLean[];
+    const byId = new Map(docs.map((d) => [String(d._id), d]));
+    const missing = unique.filter((id) => !byId.has(id));
+    if (missing.length) throw new NotFoundException(`Unknown media: ${missing.slice(0, 5).join(', ')}`);
+    return unique.map((id) => byId.get(id)!);
+  }
+
+  /** Bulk edit: tags, people, placement, description, favorite, date, location. */
+  async planBulk(ids: string[], changes: Changes, options: { kind?: OperationKind; summary?: string } = {}): Promise<Plan> {
+    const docs = await this.loadMedia(ids);
+    const items = await this.planItems(docs, changes, {});
+    return this.finish({
+      kind: options.kind ?? 'bulk-edit',
+      summary: options.summary ?? `Edit ${docs.length} file${docs.length === 1 ? '' : 's'}`,
+      request: { ids: docs.map((d) => String(d._id)), changes },
+      items,
+    });
+  }
+
+  /** Moves files from a source (inbox folder or root) into the library. */
+  async planImport(
+    source: { name: string; root: string; folder: string },
+    options: { destination: string | null; mediaIds?: string[]; addTags?: string[] },
+  ): Promise<Plan> {
+    const dest = parseDestination(options.destination);
+    const filter: Record<string, unknown> = { root: source.root, missing: false };
+    if (source.folder) filter.path = { $regex: `^${escapeRegex(source.folder)}/` };
+    if (options.mediaIds?.length) filter._id = { $in: options.mediaIds.filter(isValidObjectId) };
+    const docs = (await this.media.find(filter).sort({ takenAt: 1 }).limit(MAX_PLAN_ITEMS + 1).lean()) as MediaLean[];
+    if (docs.length > MAX_PLAN_ITEMS) throw new BadRequestException(`More than ${MAX_PLAN_ITEMS} files; import in batches`);
+    const changes: Changes = {
+      placement: { category: dest.category, subcategory: dest.subcategory },
+      ...(options.addTags?.length ? { addTags: options.addTags } : {}),
+    };
+    const items = await this.planItems(docs, changes, { forceMove: true });
+    const where = dest.category ? folderFor(dest.category, dest.subcategory, null) : this.library.unsortedFolder;
+    return this.finish({
+      kind: 'import',
+      summary: `Import ${docs.length} file${docs.length === 1 ? '' : 's'} from ${source.name} to ${where}`,
+      request: { source: source.name, ...options },
+      items,
+    });
+  }
+
+  private async planItems(docs: MediaLean[], changes: Changes, options: { forceMove?: boolean }): Promise<PlanItem[]> {
+    const personKeys = await this.personKeys();
+    const taken = new Set<string>();
+    const items: PlanItem[] = [];
+    for (const doc of docs) {
+      const item: PlanItem = {
+        mediaId: String(doc._id),
+        name: doc.name,
+        type: doc.type,
+        from: { root: doc.root, path: doc.path },
+        to: null,
+        metadata: null,
+        skipped: null,
+        warnings: [],
+        hash: doc.hash,
+      };
+      items.push(item);
+      if (doc.missing) {
+        item.skipped = 'File is missing from disk';
+        continue;
+      }
+      const before = stateOf(doc);
+      const { after, warnings, placementRequested } = applyChanges(before, changes, { personKeys });
+      item.warnings.push(...warnings);
+
+      const diff = metadataDiff(before, after);
+      if (diff) {
+        if (canWriteMetadata(doc.path)) item.metadata = diff;
+        else item.warnings.push('This format cannot store metadata; only the folder changes');
+      }
+
+      if (placementRequested || options.forceMove) {
+        const target = this.targetFor(doc, after, Boolean(changes.placement));
+        if (target) item.to = await this.freeTarget(target, taken, item);
+      }
+      if (!item.to && !item.metadata) item.skipped = 'Nothing to change';
+    }
+    return items;
+  }
+
+  /** Where a file belongs after the change, or null when it stays. */
+  private targetFor(doc: Media, after: EditableState, placementGiven: boolean): { root: string; path: string } | null {
+    let folder: string;
+    if (after.category) folder = folderFor(after.category, after.subcategory, after.primaryTag);
+    else if (placementGiven) folder = this.library.unsortedFolder;
+    else return null; // e.g. a primary tag on a file that has no category yet.
+    const root = this.library.libraryRoot;
+    const currentFolder = posix.dirname(doc.path) === '.' ? '' : posix.dirname(doc.path);
+    if (root === doc.root && folder === currentFolder) return null;
+    return { root, path: folder ? `${folder}/${doc.name}` : doc.name };
+  }
+
+  /** Predicts the " (n)" suffix the move will get. */
+  private async freeTarget(target: { root: string; path: string }, taken: Set<string>, item: PlanItem) {
+    const abs = this.library.absPath(target.root, target.path);
+    const free = await uniquePath(abs, taken);
+    taken.add(free);
+    if (free === abs) return target;
+    const path = this.library.relPath(target.root, free);
+    item.warnings.push(`A file named "${posix.basename(target.path)}" already exists there; it will be saved as "${posix.basename(path)}"`);
+    return { root: target.root, path };
+  }
+
+  /** Reverse plan of an operation, built from the steps that were applied. */
+  async planUndo(operationId: string): Promise<Plan> {
+    const op = await this.findOperation(operationId);
+    if (op.kind === 'undo') throw new BadRequestException('An undo cannot be undone; make the change again instead');
+    if (op.undoneBy) throw new ConflictException('This operation was already undone');
+    if (!['done', 'partial', 'failed'].includes(op.status)) throw new ConflictException(`Operation is ${op.status}`);
+    const ids = op.steps.map((s) => s.mediaId).filter(isValidObjectId);
+    const docs = new Map(((await this.media.find({ _id: { $in: ids } }).lean()) as MediaLean[]).map((d) => [String(d._id), d]));
+    const taken = new Set<string>();
+    const items: PlanItem[] = [];
+    for (const step of [...op.steps].reverse()) {
+      const applied = step.applied ?? [];
+      if (!applied.length) continue;
+      const doc = docs.get(step.mediaId);
+      const item: PlanItem = {
+        mediaId: step.mediaId,
+        name: step.name,
+        type: doc?.type ?? 'image',
+        from: doc ? { root: doc.root, path: doc.path } : { root: step.move?.toRoot ?? '', path: step.move?.toPath ?? '' },
+        to: null,
+        metadata: null,
+        skipped: null,
+        warnings: [],
+        hash: step.hashAfter ?? step.hash,
+        expectHash: step.hashAfter,
+        restores: step.hash,
+      };
+      items.push(item);
+      if (!doc || doc.missing) {
+        item.skipped = 'File is no longer in the library';
+        continue;
+      }
+      if (step.hashAfter && doc.hash !== step.hashAfter) {
+        item.skipped = 'File changed after the operation; undo it by hand';
+        continue;
+      }
+      if (applied.includes('metadata') && step.metadata) {
+        item.metadata = { before: step.metadata.after, after: step.metadata.before };
+      }
+      if (applied.includes('move') && step.move) {
+        item.to = await this.freeTarget({ root: step.move.root, path: step.move.fromPath }, taken, item);
+      }
+      if (!item.to && !item.metadata) item.skipped = 'Nothing to undo';
+    }
+    return this.finish({
+      kind: 'undo',
+      summary: `Undo: ${op.summary}`,
+      request: { operationId },
+      items,
+      undoOf: operationId,
+    });
+  }
+
+  async findOperation(id: string) {
+    if (!isValidObjectId(id)) throw new NotFoundException('Operation not found');
+    const op = await this.operations.findById(id).lean();
+    if (!op) throw new NotFoundException('Operation not found');
+    return op;
+  }
+
+  private finish(input: Omit<Plan, 'writable' | 'counts' | 'warnings'>): Plan {
+    const active = input.items.filter((i) => !i.skipped);
+    const warnings: string[] = [];
+    if (!this.library.writable) warnings.push('The library is read-only (MEDIA_MODE=ro): this is a preview only');
+    return {
+      ...input,
+      writable: this.library.writable,
+      counts: {
+        total: input.items.length,
+        moves: active.filter((i) => i.to).length,
+        metadata: active.filter((i) => i.metadata).length,
+        skipped: input.items.length - active.length,
+      },
+      warnings,
+    };
+  }
+
+  /** Stores the plan as an operation and queues it. Only files that change become steps. */
+  async execute(plan: Plan): Promise<{ operationId: string | null; plan: Plan }> {
+    this.library.assertWritable();
+    const steps: OperationStep[] = plan.items
+      .filter((i) => !i.skipped)
+      .map((i) => ({
+        mediaId: i.mediaId,
+        name: i.name,
+        hash: i.expectHash ?? i.hash,
+        ...(i.restores ? { restores: i.restores } : {}),
+        ...(i.to ? { move: { root: i.from.root, fromPath: i.from.path, toRoot: i.to.root, toPath: i.to.path } } : {}),
+        ...(i.metadata ? { metadata: i.metadata as OperationStep['metadata'] } : {}),
+        status: 'pending' as const,
+      }));
+    if (!steps.length) return { operationId: null, plan };
+    if (plan.undoOf) {
+      // Claim the original atomically so two undos cannot run.
+      const claimed = await this.operations.updateOne(
+        { _id: plan.undoOf, undoneBy: null },
+        { $set: { undoneBy: 'pending' } },
+      );
+      if (!claimed.modifiedCount) throw new ConflictException('This operation was already undone');
+    }
+    const op = await this.operations.create({
+      kind: plan.kind,
+      status: 'pending',
+      summary: plan.summary,
+      request: plan.request,
+      steps,
+      undoOf: plan.undoOf ?? null,
+    });
+    if (plan.undoOf) await this.operations.updateOne({ _id: plan.undoOf }, { $set: { undoneBy: String(op._id) } });
+    await this.jobs.enqueueOperation(String(op._id));
+    return { operationId: String(op._id), plan };
+  }
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

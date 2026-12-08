@@ -1,7 +1,7 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { exists, safeCopy, safeMove, uniquePath } from './safe-fs.js';
+import { exists, pruneEmptyDirs, safeCopy, safeMove, uniquePath } from './safe-fs.js';
 
 describe('safe-fs', () => {
   let dir: string;
@@ -34,5 +34,17 @@ describe('safe-fs', () => {
     await expect(safeCopy(join(dir, 'src.jpg'), join(dir, 'out.jpg'), 'sha256:wrong')).rejects.toThrow(/Hash mismatch/);
     expect(await exists(join(dir, 'out.jpg'))).toBe(false);
     expect(await exists(join(dir, 'src.jpg'))).toBe(true);
+  });
+
+  it('prunes only empty folders, never the root or kept folders', async () => {
+    await mkdir(join(dir, 'A', 'B', 'C'), { recursive: true });
+    await writeFile(join(dir, 'A', 'keep.jpg'), 'x');
+    const removed = await pruneEmptyDirs(join(dir, 'A', 'B', 'C'), dir);
+    expect(removed).toEqual([join(dir, 'A', 'B', 'C'), join(dir, 'A', 'B')]);
+    expect(await exists(join(dir, 'A', 'keep.jpg'))).toBe(true);
+    await mkdir(join(dir, 'Inbox'));
+    expect(await pruneEmptyDirs(join(dir, 'Inbox'), dir, new Set([join(dir, 'Inbox')]))).toEqual([]);
+    expect(await pruneEmptyDirs(dir, dir)).toEqual([]);
+    expect(await exists(dir)).toBe(true);
   });
 });

@@ -4,6 +4,7 @@ import { Job, Queue } from 'bullmq';
 import { InjectConfig } from '../config/config.module.js';
 import type { AppConfig } from '../config/env.js';
 import { ScannerService } from '../library/scanner.service.js';
+import { SourcesService } from '../organize/sources.service.js';
 import { JobsService } from '../queue/jobs.service.js';
 import { JOB_SCAN, JOB_SCAN_SCHEDULE, LIBRARY_QUEUE, type ScanJobData } from '../queue/queue.constants.js';
 
@@ -15,6 +16,7 @@ export class LibraryProcessor extends WorkerHost implements OnApplicationBootstr
   constructor(
     private readonly scanner: ScannerService,
     private readonly jobs: JobsService,
+    private readonly sources: SourcesService,
     @InjectQueue(LIBRARY_QUEUE) private readonly queue: Queue,
     @InjectConfig() private readonly config: AppConfig,
   ) {
@@ -45,6 +47,10 @@ export class LibraryProcessor extends WorkerHost implements OnApplicationBootstr
       onProgress: (p) => job.updateProgress(p),
     });
     await this.jobs.enqueueThumbs(report.needThumbs);
-    return { counts: report.counts, needThumbs: report.needThumbs.length };
+    const imports = await this.sources.autoImport().catch((err: Error) => {
+      this.logger.warn(`Auto-import failed: ${err.message}`);
+      return [];
+    });
+    return { counts: report.counts, needThumbs: report.needThumbs.length, autoImports: imports };
   }
 }

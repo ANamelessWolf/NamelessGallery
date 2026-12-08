@@ -2,14 +2,23 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
 
 export type OperationKind = 'import' | 'bulk-edit' | 'edit' | 'undo';
-export type OperationStatus = 'pending' | 'running' | 'done' | 'failed' | 'undone' | 'partially-undone';
+export type OperationStatus = 'pending' | 'running' | 'done' | 'partial' | 'failed' | 'undone' | 'partially-undone';
 
 /** One reversible step. Steps are undone in reverse order. */
 export interface OperationStep {
   mediaId: string;
+  /** File name, for display. */
+  name: string;
+  /** Content hash the file must have when the step runs (it was planned against it). */
   hash: string;
+  /** Content hash after the step ran. Undo expects the file to still have it. */
+  hashAfter?: string;
+  /** Undo only: the hash the file had before the undone step; earlier operations expect it. */
+  restores?: string;
+  /** Parts that were applied, so a step that failed halfway can still be undone. */
+  applied?: Array<'metadata' | 'move' | 'created'>;
   /** Present when the file moved: root-relative paths. */
-  move?: { root: string; fromPath: string; toPath: string; toRoot?: string };
+  move?: { root: string; fromPath: string; toRoot: string; toPath: string };
   /** Present when metadata changed: values before and after (normalized fields). */
   metadata?: { before: Record<string, unknown>; after: Record<string, unknown> };
   /** Present when a new file was created (editor): root-relative path. */

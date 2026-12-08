@@ -1,0 +1,96 @@
+import { extname } from 'node:path';
+import type { MediaType } from '../common/media-types.js';
+import { wallTime, type MetadataFields } from './edit-state.js';
+
+/**
+ * Pure mapping from normalized fields to the ExifTool tags written into a
+ * file. See docs/metadata.md. Only the fields present are written.
+ */
+
+/** Formats ExifTool can write metadata into. */
+const WRITABLE = new Set([
+  '.jpg', '.jpeg', '.heic', '.heif', '.png', '.tif', '.tiff', '.webp', '.gif', '.dng',
+  '.mp4', '.mov', '.m4v', '.3gp',
+]);
+
+export function canWriteMetadata(path: string): boolean {
+  return WRITABLE.has(extname(path).toLowerCase());
+}
+
+const isJpeg = (path: string) => /\.jpe?g$/i.test(path);
+
+/** "YYYY-MM-DDTHH:mm:ss" -> "YYYY:MM:DD HH:mm:ss" */
+const exifDate = (wall: string) => wall.replace(/^(\d{4})-(\d{2})-(\d{2})T/, '$1:$2:$3 ');
+
+export type WriteTags = Record<string, string | number | string[] | null>;
+
+export function tagsToWrite(fields: Partial<MetadataFields>, ctx: { path: string; type: MediaType }): WriteTags {
+  const out: WriteTags = {};
+  const video = ctx.type === 'video';
+
+  if (fields.tags !== undefined || fields.people !== undefined) {
+    const tags = fields.tags ?? [];
+    const people = fields.people ?? [];
+    const subject = [...tags, ...people];
+    out['XMP-dc:Subject'] = subject.length ? subject : null;
+    out['XMP-iptcExt:PersonInImage'] = people.length ? people : null;
+    if (!video) {
+      if (isJpeg(ctx.path)) {
+        out['IPTC:Keywords'] = tags.length ? tags : null;
+        out['IPTC:CodedCharacterSet'] = 'UTF8';
+        out['XPKeywords'] = tags.length ? tags.join(';') : null;
+      } else {
+        // Stale copies would be merged back on the next scan.
+        out['IPTC:Keywords'] = null;
+        out['XPKeywords'] = null;
+      }
+    }
+  }
+
+  if (fields.description !== undefined) {
+    out['XMP-dc:Description'] = fields.description || null;
+    if (!video) out['EXIF:ImageDescription'] = fields.description || null;
+  }
+
+  if (fields.rating !== undefined) {
+    out['XMP-xmp:Rating'] = fields.rating > 0 ? fields.rating : null;
+  }
+
+  if (fields.takenAt !== undefined && fields.takenAt) {
+    const offset = fields.takenAtOffset ?? null;
+    if (video) {
+      // QuickTime CreateDate is UTC by spec; Keys:CreationDate keeps the local time and offset.
+      const utc = exifDate(new Date(fields.takenAt).toISOString().slice(0, 19));
+      out['QuickTime:CreateDate'] = utc;
+      out['QuickTime:MediaCreateDate'] = utc;
+      out['Keys:CreationDate'] = `${exifDate(wallTime(fields.takenAt, offset ?? '+00:00'))}${offset ?? '+00:00'}`;
+    } else {
+      const wall = exifDate(wallTime(fields.takenAt, offset));
+      out['EXIF:DateTimeOriginal'] = wall;
+      out['EXIF:CreateDate'] = wall;
+      out['EXIF:OffsetTimeOriginal'] = offset;
+      out['EXIF:OffsetTimeDigitized'] = offset;
+      // Sub-second / composite values would otherwise win when reading back.
+      out['EXIF:SubSecTimeOriginal'] = null;
+    }
+  }
+
+  if (fields.location !== undefined) {
+    const loc = fields.location;
+    if (video) {
+      const value = loc ? `${loc.lat} ${loc.lng}` : null;
+      out['Keys:GPSCoordinates'] = value;
+      out['UserData:GPSCoordinates'] = value;
+    } else if (loc) {
+      // Signed values without -n: exiftool-vendored sets the N/S/E/W references.
+      out['GPSLatitude'] = loc.lat;
+      out['GPSLongitude'] = loc.lng;
+    } else {
+      out['GPSLatitude'] = null;
+      out['GPSLongitude'] = null;
+      out['GPSLatitudeRef'] = null;
+      out['GPSLongitudeRef'] = null;
+    }
+  }
+  return out;
+}

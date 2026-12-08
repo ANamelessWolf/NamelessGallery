@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
-import { access, copyFile, mkdir, rename, stat, unlink } from 'node:fs/promises';
-import { basename, dirname, extname, join } from 'node:path';
+import { access, copyFile, mkdir, rename, rmdir, stat, unlink } from 'node:fs/promises';
+import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { hashFile } from './hash.js';
 
 /**
@@ -75,4 +75,26 @@ export async function safeCopy(from: string, to: string, expectedHash?: string):
     throw new Error(`Size mismatch after copying ${from} -> ${target}`);
   }
   return target;
+}
+
+/**
+ * Removes `dir` and its parents while they are empty, never `root` itself nor
+ * the folders in `keep` (absolute paths). rmdir refuses non-empty folders, so
+ * this can never delete a file.
+ */
+export async function pruneEmptyDirs(dir: string, root: string, keep: Set<string> = new Set()): Promise<string[]> {
+  const removed: string[] = [];
+  let current = dir;
+  while (true) {
+    const rel = relative(root, current);
+    if (!rel || rel.startsWith('..') || rel.split(sep)[0] === '..' || keep.has(current)) break;
+    try {
+      await rmdir(current);
+    } catch {
+      break;
+    }
+    removed.push(current);
+    current = dirname(current);
+  }
+  return removed;
 }

@@ -130,12 +130,18 @@ export class ScannerService {
       await options.onProgress?.({ root, processed });
     }
 
-    // Files not seen in this scan are flagged as missing (never deleted).
-    const missing = await this.media.updateMany(
-      { root: { $in: roots }, lastScanId: { $ne: scanId }, missing: false },
-      { $set: { missing: true } },
-    );
-    report.counts.missing = missing.modifiedCount;
+    // Files not seen in this scan are flagged as missing (never deleted). A file
+    // moved by an operation while the scan ran is still there: check first.
+    const unseen = await this.media
+      .find({ root: { $in: roots }, lastScanId: { $ne: scanId }, missing: false }, { root: 1, path: 1 })
+      .lean();
+    const gone: Types.ObjectId[] = [];
+    for (const doc of unseen) {
+      const abs = this.safeAbs(doc.root, doc.path);
+      if (!abs || !(await exists(abs))) gone.push(doc._id);
+    }
+    if (gone.length) await this.media.updateMany({ _id: { $in: gone } }, { $set: { missing: true } });
+    report.counts.missing = gone.length;
 
     await this.upsertTags(topicTags, peopleTags);
 
@@ -259,6 +265,31 @@ export class ScannerService {
     const _id = new Types.ObjectId();
     await this.media.create({ _id, ...fields, shuffleKey: Math.random(), thumbsReady: false });
     return { id: String(_id), outcome: 'added', needThumbs: true, tags: fields.tags, people: fields.people };
+  }
+
+  /**
+   * Re-reads one file after NamelessGallery changed it (metadata write or
+   * move) and updates its record in place. Returns the new content hash.
+   */
+  async refreshFile(id: string, root: string, relPath: string): Promise<{ hash: string }> {
+    const doc = await this.media.findById(id).lean();
+    if (!doc) throw new Error(`Media ${id} not found`);
+    this.personKeys = new Set((await this.tagModel.find({ kind: 'person' }, { key: 1 }).lean()).map((t) => t.key));
+    const absPath = this.library.absPath(root, relPath);
+    const st = await stat(absPath);
+    const type = mediaTypeOf(absPath) as MediaType;
+    const hash = await hashFile(absPath);
+    const { name } = splitRelativePath(relPath);
+    const meta = await this.metadata.read(absPath, { type, fileName: name, mtime: st.mtime });
+    const fields = this.buildFields(root, relPath, name, type, meta, st.size, Math.trunc(st.mtimeMs), hash, doc.lastScanId ?? '');
+    // A stale record of a file that used to live at the target path would block the unique index.
+    await this.media.deleteMany({ root, path: relPath, _id: { $ne: doc._id }, missing: true });
+    await this.media.updateOne({ _id: doc._id }, { $set: fields });
+    await this.upsertTags(
+      new Map(fields.tags.map((t) => [t.toLowerCase(), t])),
+      new Map(fields.people.map((p) => [p.toLowerCase(), p])),
+    );
+    return { hash };
   }
 
   private safeAbs(root: string, path: string): string | null {
