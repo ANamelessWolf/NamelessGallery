@@ -1,0 +1,115 @@
+name: nameless-gallery
+
+# Usage
+#   docker compose up -d                       -> MongoDB + Redis only
+#   docker compose --profile app up -d --build -> full stack (api + worker)
+#   docker compose run --rm media-check        -> verify the media folders are readable
+#
+# MongoDB and Redis are NOT published to the host. Only the API port is.
+
+x-app-env: &app-env
+  NODE_ENV: production
+  MONGO_URL: mongodb://mongo:27017/nameless_gallery
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  MEDIA_MODE: ${MEDIA_MODE:-ro}
+  MEDIA_ROOTS: Main=/media/Main,Secondary=/media/Secondary,Videos=/media/Videos
+  LIBRARY_ROOT: Main
+  THUMBS_DIR: /data/thumbs
+  GEO_DIR: /data/geo
+  PAIRING_SECRET: ${PAIRING_SECRET:?PAIRING_SECRET is required}
+  INBOX_FOLDERS: ${INBOX_FOLDERS:-Camera Roll}
+  UNSORTED_FOLDER: ${UNSORTED_FOLDER:-_Por clasificar}
+  SCAN_INTERVAL_MINUTES: ${SCAN_INTERVAL_MINUTES:-60}
+  WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+  TZ: ${TZ:-UTC}
+
+services:
+  mongo:
+    image: mongo:9.0.8
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8.12.1-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    profiles: ["app"]
+    build:
+      # Context is the repo root so the image can also build and serve web/.
+      context: .
+      dockerfile: backend/Dockerfile
+    image: nameless-gallery:local
+    restart: unless-stopped
+    command: ["npm", "run", "start:api"]
+    environment:
+      <<: *app-env
+      PORT: "3000"
+    ports:
+      - "${API_BIND:-0.0.0.0}:${API_PORT:-3000}:3000"
+    volumes:
+      - ${MEDIA_MAIN:?MEDIA_MAIN is required}:/media/Main:${MEDIA_MODE:-ro}
+      - ${MEDIA_SECONDARY:-./empty}:/media/Secondary:${MEDIA_MODE:-ro}
+      - ${MEDIA_VIDEOS:-./empty}:/media/Videos:${MEDIA_MODE:-ro}
+      - thumbs:/data/thumbs
+      - geo:/data/geo
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    profiles: ["app"]
+    image: nameless-gallery:local
+    restart: unless-stopped
+    command: ["npm", "run", "start:worker"]
+    environment:
+      <<: *app-env
+    volumes:
+      - ${MEDIA_MAIN:?MEDIA_MAIN is required}:/media/Main:${MEDIA_MODE:-ro}
+      - ${MEDIA_SECONDARY:-./empty}:/media/Secondary:${MEDIA_MODE:-ro}
+      - ${MEDIA_VIDEOS:-./empty}:/media/Videos:${MEDIA_MODE:-ro}
+      - thumbs:/data/thumbs
+      - geo:/data/geo
+    depends_on:
+      api:
+        condition: service_started
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # One-off diagnostics: lists, stats and reads files from every media root and
+  # reports errors (e.g. OneDrive cloud-only files) and read throughput.
+  media-check:
+    profiles: ["tools"]
+    image: node:26.14.0-trixie-slim
+    working_dir: /check
+    command: ["node", "media-check.mjs", "/media/Main", "/media/Secondary", "/media/Videos"]
+    volumes:
+      - ./scripts/media-check.mjs:/check/media-check.mjs:ro
+      - ${MEDIA_MAIN:?MEDIA_MAIN is required}:/media/Main:ro
+      - ${MEDIA_SECONDARY:-./empty}:/media/Secondary:ro
+      - ${MEDIA_VIDEOS:-./empty}:/media/Videos:ro
+
+volumes:
+  mongo-data:
+  redis-data:
+  thumbs:
+  geo:

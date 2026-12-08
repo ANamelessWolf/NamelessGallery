@@ -1,0 +1,10 @@
+# Development override: publishes MongoDB and Redis on localhost only, so the
+# backend can run outside Docker (npm run dev:api / dev:worker).
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mongo redis
+services:
+  mongo:
+    ports:
+      - "127.0.0.1:27017:27017"
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
