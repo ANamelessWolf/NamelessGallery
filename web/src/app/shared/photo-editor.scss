@@ -1,0 +1,33 @@
+.editor { width: min(1100px, calc(100vw - 24px)); }
+.stage {
+  position: relative;
+  width: min(100%, calc(62vh * var(--ar, 1.5)));
+  aspect-ratio: var(--ar, 1.5);
+  margin: 0 auto 12px;
+  user-select: none;
+  touch-action: none;
+  background: #000;
+}
+.stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.shade { position: absolute; background: rgb(0 0 0 / 0.6); pointer-events: none; }
+.crop { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6); cursor: move; touch-action: none; }
+.grid {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(to right, transparent 33.2%, rgb(255 255 255 / 0.35) 33.3%, transparent 33.5%, transparent 66.5%, rgb(255 255 255 / 0.35) 66.6%, transparent 66.8%),
+    linear-gradient(to bottom, transparent 33.2%, rgb(255 255 255 / 0.35) 33.3%, transparent 33.5%, transparent 66.5%, rgb(255 255 255 / 0.35) 66.6%, transparent 66.8%);
+}
+.handle { position: absolute; width: 18px; height: 18px; background: #fff; border-radius: 3px; box-shadow: 0 0 2px #000; touch-action: none; }
+.handle.nw { left: -9px; top: -9px; cursor: nwse-resize; }
+.handle.ne { right: -9px; top: -9px; cursor: nesw-resize; }
+.handle.sw { left: -9px; bottom: -9px; cursor: nesw-resize; }
+.handle.se { right: -9px; bottom: -9px; cursor: nwse-resize; }
+.controls { display: grid; gap: 10px; }
+.aspects { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.aspects .sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+.chip.active { border-color: var(--accent); color: var(--accent); }
+.resize { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.resize input { width: 120px; }
+.size { margin: 0; }
+.grow { flex: 1; align-self: center; }
+.size .muted { margin-left: 6px; }

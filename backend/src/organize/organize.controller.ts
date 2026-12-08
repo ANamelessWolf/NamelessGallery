@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { z } from 'zod';
 import { Operation } from '../database/schemas/operation.schema.js';
 import { LibraryService } from '../library/library.service.js';
+import { editSchema } from './edit-geometry.js';
 import { changesSchema, folderNameSchema, tagNameSchema } from './edit-state.js';
 import { MAX_PLAN_ITEMS, PlannerService } from './planner.service.js';
 import { SourcesService } from './sources.service.js';
@@ -63,6 +64,18 @@ export class OrganizeController {
     @Query('dryRun', { schema: dryRunSchema }) dryRun: boolean,
   ) {
     const plan = await this.planner.planBulk(body.ids, body.changes);
+    return dryRun ? { operationId: null, plan } : this.planner.execute(plan);
+  }
+
+  /** Photo editor: crop / resize into a new JPEG next to the original. */
+  @Post('media/:id/edit')
+  @HttpCode(200)
+  async edit(
+    @Param('id') id: string,
+    @Body({ schema: editSchema }) body: z.infer<typeof editSchema>,
+    @Query('dryRun', { schema: dryRunSchema }) dryRun: boolean,
+  ) {
+    const plan = await this.planner.planEdit(id, body);
     return dryRun ? { operationId: null, plan } : this.planner.execute(plan);
   }
 

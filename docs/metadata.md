@@ -18,14 +18,14 @@ Reading:
 - Width/height are swapped for EXIF orientations 5–8 and video rotation 90/270.
 - Motion photos (Samsung/Google) are detected from `MotionPhoto`, `MicroVideo` or the embedded video trailer.
 
-Writing (phase 3+):
+Writing (organize, see [operations.md](operations.md)):
 
 - GPS is written as signed decimal values without `-n`; exiftool-vendored sets the N/S/E/W references.
 - Every write keeps the original file's other metadata and never touches pixels.
 
-Cropping / resizing (phase 4):
+Cropping / resizing (editor):
 
 - `sharp` processes pixels, then ExifTool copies every tag from the original.
-- Orientation is baked in (Orientation = 1) and width/height are updated; the embedded thumbnail is regenerated.
+- Orientation is baked in (Orientation = 1) and `ExifImageWidth`/`ExifImageHeight` are updated; the embedded thumbnail is regenerated.
 - Samsung Motion Photos: the copy is a still photo; the original keeps the video.
 - HEIC: decoded with libheif first; the copy is a JPEG.

@@ -61,6 +61,17 @@ Sources come from the configuration: each inbox folder of the library root (`INB
 
 `PATCH /api/tags/:key?dryRun=true` with `{ name?, kind? }` plans the rewrite of every file that carries the tag. Marking a topic as a person moves its folder files up one level (the scan report lists such "person folders"; the Organize → Issues page fixes them).
 
+## Photo editor
+
+`POST /api/media/:id/edit?dryRun=true` with `{ crop?, resize? }` crops and/or resizes a photo into a **new** JPEG next to it (`name_edit.jpg`, or `name_edit (2).jpg`…); the original is never modified (`settings.editMode` is `copy`).
+
+- Crop values are fractions of the displayed photo (after EXIF orientation). The web editor offers free, 1:1, 4:3, 3:2, 16:9, 5:3, 5:4 and 7:5, in landscape or portrait.
+- Resize by percent or long side; photos are never enlarged.
+- `sharp` processes the pixels (orientation baked in, JPEG quality 92, 4:4:4, ICC profile kept), then ExifTool copies every tag from the original and sets `Orientation = 1`, the EXIF dimensions and a new embedded thumbnail.
+- Motion photos: the copy is a still photo (motion photo tags are dropped); the original keeps its video.
+- HEIC is decoded with libheif; the copy is a JPEG.
+- Undoing an edit deletes the copy, and only while it is unchanged (same hash).
+
 ## Undo
 
 `POST /api/operations/:id/undo?dryRun=true` builds the reverse plan from the steps that were applied: files move back (with a ` (n)` suffix if the old name was taken meanwhile) and metadata is written back to its previous values.
@@ -68,6 +79,7 @@ Sources come from the configuration: each inbox folder of the library root (`INB
 - Undo restores the values, not the exact bytes: ExifTool rewrites the metadata block, so the file's hash changes. Earlier operations are re-linked to the new hash so they can still be undone in reverse order.
 - A file changed after the operation (by a later operation or outside NamelessGallery) is skipped; undo the later operation first.
 - An undo cannot be undone; make the change again instead.
+- Undoing a tag rename or a person/topic change also restores the tag record.
 
 ## Testing safely
 

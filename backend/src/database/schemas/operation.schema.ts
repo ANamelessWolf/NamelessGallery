@@ -16,13 +16,22 @@ export interface OperationStep {
   /** Undo only: the hash the file had before the undone step; earlier operations expect it. */
   restores?: string;
   /** Parts that were applied, so a step that failed halfway can still be undone. */
-  applied?: Array<'metadata' | 'move' | 'created'>;
+  applied?: Array<'metadata' | 'move' | 'created' | 'removed'>;
   /** Present when the file moved: root-relative paths. */
   move?: { root: string; fromPath: string; toRoot: string; toPath: string };
   /** Present when metadata changed: values before and after (normalized fields). */
   metadata?: { before: Record<string, unknown>; after: Record<string, unknown> };
+  /** Editor: crop / resize applied to the source to create `created`. */
+  edit?: {
+    crop: { x: number; y: number; width: number; height: number } | null;
+    resize: { percent: number } | { longSide: number } | null;
+    width: number;
+    height: number;
+  };
   /** Present when a new file was created (editor): root-relative path. */
   created?: { root: string; path: string; mediaId?: string };
+  /** Undo of an edit: the created file to delete (only if its hash still matches). */
+  remove?: { root: string; path: string };
   status: 'pending' | 'done' | 'failed' | 'undone' | 'skipped';
   error?: string;
 }

@@ -6,12 +6,15 @@ import { dirname, join, resolve } from 'node:path';
 import { exists, pruneEmptyDirs, safeMove } from '../common/safe-fs.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { Operation, type OperationStatus, type OperationStep } from '../database/schemas/operation.schema.js';
+import { Tag } from '../database/schemas/tag.schema.js';
 import { LibraryService } from '../library/library.service.js';
 import { ScannerService } from '../library/scanner.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { JobsService } from '../queue/jobs.service.js';
 import { ThumbsService } from '../thumbs/thumbs.service.js';
 import { tagsToWrite } from './metadata-writer.js';
+import { PhotoEditorService } from './photo-editor.service.js';
+import { unlink } from 'node:fs/promises';
 
 /**
  * Executes stored operations step by step (worker only, one at a time).
@@ -27,11 +30,13 @@ export class OperationRunnerService {
   constructor(
     @InjectModel(Operation.name) private readonly operations: Model<Operation>,
     @InjectModel(Media.name) private readonly media: Model<Media>,
+    @InjectModel(Tag.name) private readonly tags: Model<Tag>,
     private readonly library: LibraryService,
     private readonly metadata: MetadataService,
     private readonly scanner: ScannerService,
     private readonly thumbs: ThumbsService,
     private readonly jobs: JobsService,
+    private readonly editor: PhotoEditorService,
   ) {}
 
   async run(operationId: string): Promise<OperationStatus> {
@@ -46,6 +51,9 @@ export class OperationRunnerService {
       return 'failed';
     }
     await this.operations.updateOne({ _id: op._id }, { $set: { status: 'running' } });
+    // Undoing a tag rename / kind change: restore the tag record first, so the
+    // files are re-indexed with the right rule (people are never primary tags).
+    if (op.undoOf) await this.restoreTagRecord(op.undoOf, 'previous');
     this.logger.log(`Running operation ${operationId}: ${op.summary}`);
 
     const steps = op.steps.map((s) => ({ ...s }));
@@ -86,24 +94,39 @@ export class OperationRunnerService {
     );
   }
 
+  /** Sets the tag record an operation changed to its state before ('previous') or after ('next'). */
+  private async restoreTagRecord(operationId: string, which: 'previous' | 'next') {
+    const original = await this.operations.findById(operationId, { request: 1 }).lean();
+    const previous = original?.request?.previousTag as Tag | undefined;
+    const next = original?.request?.nextTag as Tag | undefined;
+    if (!previous || !next) return;
+    const [target, other] = which === 'previous' ? [previous, next] : [next, previous];
+    if (other.key !== target.key) await this.tags.deleteOne({ key: other.key });
+    await this.tags.updateOne({ key: target.key }, { $set: { name: target.name, kind: target.kind } }, { upsert: true });
+  }
+
   /** Marks the operation an undo reverted. */
   private async finishUndo(undoOf: string | null, status: OperationStatus, undoId: string) {
     if (!undoOf) return;
     if (status === 'failed') {
-      // Nothing was reverted: allow another undo attempt.
+      // Nothing was reverted: allow another undo attempt and keep the tag record as it was.
       await this.operations.updateOne({ _id: undoOf, undoneBy: undoId }, { $set: { undoneBy: null } });
+      await this.restoreTagRecord(undoOf, 'next');
       return;
     }
     await this.operations.updateOne(
       { _id: undoOf },
       { $set: { status: status === 'done' ? 'undone' : 'partially-undone', undoneBy: undoId } },
     );
+
   }
 
   private async runStep(step: OperationStep): Promise<void> {
     step.applied = [];
     const doc = await this.media.findById(step.mediaId).lean();
     if (!doc || doc.missing) throw new Error('File is no longer in the library');
+    if (step.remove) return this.removeCreated(step, doc);
+    if (step.edit && step.created) return this.createEdit(step, doc);
     if (step.move && (doc.root !== step.move.root || doc.path !== step.move.fromPath)) {
       throw new Error('File was moved since the plan was made; preview again');
     }
@@ -139,6 +162,38 @@ export class OperationRunnerService {
     } finally {
       if (step.applied.length) await this.refresh(step.mediaId, root, path, originalHash, step);
     }
+  }
+
+  /** Editor: writes the cropped / resized copy and indexes it. */
+  private async createEdit(step: OperationStep, doc: Media & { _id: unknown }): Promise<void> {
+    const source = this.library.absPath(doc.root, doc.path);
+    if (!(await exists(source))) throw new Error('File not found on disk; run Sync');
+    if ((await hashFile(source)) !== step.hash) throw new Error('File changed since the plan was made; preview again');
+    const created = step.created!;
+    const target = this.library.absPath(created.root, created.path);
+    const result = await this.editor.render(source, target, {
+      crop: step.edit!.crop ?? undefined,
+      resize: step.edit!.resize ?? undefined,
+    });
+    const path = this.library.relPath(created.root, result.path);
+    step.applied!.push('created');
+    step.created = { root: created.root, path };
+    const indexed = await this.scanner.indexNewFile(created.root, path);
+    step.created.mediaId = indexed.id;
+    step.hashAfter = indexed.hash;
+    await this.jobs.enqueueThumbs([indexed.id], { priority: 1 });
+  }
+
+  /** Undo of an edit: deletes the copy NamelessGallery created, if it is unchanged. */
+  private async removeCreated(step: OperationStep, doc: Media & { _id: unknown }): Promise<void> {
+    const remove = step.remove!;
+    if (doc.root !== remove.root || doc.path !== remove.path) throw new Error('The edited copy was moved; delete it by hand');
+    const abs = this.library.absPath(remove.root, remove.path);
+    if (!(await exists(abs))) throw new Error('The edited copy is not on disk');
+    if ((await hashFile(abs)) !== step.hash) throw new Error('The edited copy was changed; delete it by hand');
+    await unlink(abs);
+    step.applied!.push('removed');
+    await this.media.deleteOne({ _id: doc._id });
   }
 
   /** Removes folders a move left empty, except inbox and unsorted folders. */

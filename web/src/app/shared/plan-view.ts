@@ -47,9 +47,11 @@ function formatWhen(f: Partial<MetadataFields>): string {
     <p class="summary">
       <strong>{{ p.summary }}</strong>
       <span class="muted small">
+        @if (p.kind !== 'edit') {
         {{ p.counts.moves }} to move · {{ p.counts.metadata }} metadata changes
         @if (p.counts.skipped) {
           · {{ p.counts.skipped }} unchanged
+        }
         }
       </span>
     </p>
@@ -62,8 +64,13 @@ function formatWhen(f: Partial<MetadataFields>): string {
           <div class="row" [class.skipped]="item.skipped">
             <div class="name">{{ item.name }}</div>
             <div class="detail">
-              @if (item.to) {
+              @if (item.edit && item.to) {
+                <div>New copy <span>{{ item.to.root }}/{{ item.to.path }}</span> · {{ item.edit.width }} × {{ item.edit.height }}</div>
+              } @else if (item.to) {
                 <div><span class="muted">{{ item.from.root }}/{{ dir(item.from.path) }}</span> → <span>{{ item.to.root }}/{{ item.to.path }}</span></div>
+              }
+              @if (item.remove) {
+                <div>Delete <span>{{ item.remove.root }}/{{ item.remove.path }}</span></div>
               }
               @if (item.metadata) {
                 <div>{{ describe(item.metadata) }}</div>

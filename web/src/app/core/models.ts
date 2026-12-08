@@ -171,6 +171,16 @@ export interface PlanItem {
   metadata: { before: Partial<MetadataFields>; after: Partial<MetadataFields> } | null;
   skipped: string | null;
   warnings: string[];
+  /** Editor: the copy to create at `to`. */
+  edit?: { crop: EditRequest['crop'] | null; resize: EditRequest['resize'] | null; width: number; height: number };
+  /** Undo of an edit: the copy to delete. */
+  remove?: { root: string; path: string };
+}
+
+/** Photo editor request (POST /api/media/:id/edit). Crop values are fractions of the displayed image. */
+export interface EditRequest {
+  crop?: { x: number; y: number; width: number; height: number };
+  resize?: { percent: number } | { longSide: number };
 }
 
 export interface Plan {

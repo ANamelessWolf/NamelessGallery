@@ -7,12 +7,13 @@ import { ScannerService } from './library/scanner.service.js';
 import { MetadataModule } from './metadata/metadata.module.js';
 import { OperationsProcessor } from './jobs/operations.processor.js';
 import { OperationRunnerService } from './organize/operation-runner.service.js';
+import { PhotoEditorService } from './organize/photo-editor.service.js';
 import { OrganizeCoreModule } from './organize/organize.module.js';
 
 /** Services that read media files and generate derived data (no processors). */
 @Module({
   imports: [CoreModule, MetadataModule, OrganizeCoreModule],
-  providers: [ScannerService, MediaProcessingService, OperationRunnerService],
+  providers: [ScannerService, MediaProcessingService, OperationRunnerService, PhotoEditorService],
   exports: [ScannerService, MediaProcessingService, OperationRunnerService, OrganizeCoreModule],
 })
 export class WorkerCoreModule {}

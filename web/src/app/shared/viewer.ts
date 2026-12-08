@@ -4,12 +4,13 @@ import { ApiService } from '../core/api.service';
 import { Media, NO_SUBCATEGORY } from '../core/models';
 import { ViewerService } from '../core/viewer.service';
 import { BulkEdit } from './bulk-edit';
+import { PhotoEditor } from './photo-editor';
 import { BytesPipe, DurationPipe, TakenAtPipe } from './format';
 
 /** Full-screen viewer: photo (1600 px) or video, with an info panel. */
 @Component({
   selector: 'app-viewer',
-  imports: [RouterLink, TakenAtPipe, BytesPipe, DurationPipe, BulkEdit],
+  imports: [RouterLink, TakenAtPipe, BytesPipe, DurationPipe, BulkEdit, PhotoEditor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './viewer.html',
   styleUrl: './viewer.scss',
@@ -32,6 +33,7 @@ export class Viewer {
   readonly details = signal<Media | null>(null);
   readonly noSub = NO_SUBCATEGORY;
   readonly editing = signal(false);
+  readonly cropping = signal(false);
   /** Bumped after an edit to fetch the item again. */
   private readonly reloadTick = signal(0);
 
@@ -47,6 +49,11 @@ export class Viewer {
   }
 
   readonly media = computed(() => this.details() ?? this.current());
+
+  onCropped(saved: boolean): void {
+    this.cropping.set(false);
+    if (saved) this.reloadTick.update((n) => n + 1);
+  }
 
   onEdited(ran: boolean): void {
     this.editing.set(false);
@@ -67,7 +74,7 @@ export class Viewer {
 
   @HostListener('document:keydown', ['$event'])
   onKey(event: KeyboardEvent): void {
-    if (!this.state() || this.editing()) return;
+    if (!this.state() || this.editing() || this.cropping()) return;
     const target = event.target as HTMLElement | null;
     if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
     if (event.key === 'Escape') this.close();

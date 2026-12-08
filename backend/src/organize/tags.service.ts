@@ -110,7 +110,14 @@ export class TagsService {
       changes.personToTag ? `mark "${finalName}" as a topic` : null,
     ].filter(Boolean);
     const plan = await this.planner.planBulk(ids, changes, { summary: `Tags: ${what.join(', ')}` });
-    plan.request = { ...plan.request, tag: tag.key, patch };
+    // Undo puts the tag record back (see OperationRunnerService.finishUndo).
+    plan.request = {
+      ...plan.request,
+      tag: tag.key,
+      patch,
+      previousTag: { key: tag.key, name: tag.name, kind: tag.kind },
+      nextTag: nextTag,
+    };
     return { plan, tag: nextTag };
   }
 

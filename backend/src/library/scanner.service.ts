@@ -292,6 +292,16 @@ export class ScannerService {
     return { hash };
   }
 
+  /** Indexes a file NamelessGallery just created (editor). Returns its id and hash. */
+  async indexNewFile(root: string, relPath: string): Promise<{ id: string; hash: string }> {
+    this.personKeys = new Set((await this.tagModel.find({ kind: 'person' }, { key: 1 }).lean()).map((t) => t.key));
+    const absPath = this.library.absPath(root, relPath);
+    await this.media.deleteMany({ root, path: relPath, missing: true });
+    const result = await this.indexFile(root, relPath, absPath, '', true);
+    const doc = await this.media.findById(result.id, { hash: 1 }).lean();
+    return { id: result.id, hash: doc!.hash };
+  }
+
   private safeAbs(root: string, path: string): string | null {
     try {
       return this.library.absPath(root, path);

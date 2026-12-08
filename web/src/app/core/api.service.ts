@@ -5,6 +5,7 @@ import {
   CategoryProfile,
   CategorySummary,
   Device,
+  EditRequest,
   FeedPage,
   LibraryStatus,
   MapCluster,
@@ -136,5 +137,9 @@ export class ApiService {
 
   undo(id: string, execute = false): Observable<PlanResult> {
     return this.http.post<PlanResult>(`/api/operations/${id}/undo`, {}, { params: { dryRun: String(!execute) } });
+  }
+
+  editMedia(id: string, edit: EditRequest, execute = false): Observable<PlanResult> {
+    return this.http.post<PlanResult>(`/api/media/${id}/edit`, edit, { params: { dryRun: String(!execute) } });
   }
 }

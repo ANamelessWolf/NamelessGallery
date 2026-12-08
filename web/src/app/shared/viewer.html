@@ -86,9 +86,15 @@
         </dl>
         <div class="row-actions">
           <button type="button" class="btn" (click)="editing.set(true)">Edit…</button>
+          @if (m.type === 'image' && m.width && m.height) {
+            <button type="button" class="btn" (click)="cropping.set(true)">Crop / resize…</button>
+          }
           <a class="original" [href]="m.fileUrl" target="_blank" rel="noopener">Open original</a>
         </div>
       </aside>
+    }
+    @if (cropping()) {
+      <app-photo-editor [media]="m" (closed)="onCropped($event)" />
     }
     @if (editing()) {
       <app-bulk-edit [ids]="[m.id]" [offset]="m.takenAtOffset" (closed)="onEdited($event)" />

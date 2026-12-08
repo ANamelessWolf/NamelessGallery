@@ -17,6 +17,8 @@ import {
   type MetadataFields,
 } from './edit-state.js';
 import { canWriteMetadata } from './metadata-writer.js';
+import { cropPixels, editedName, outputSize, type EditRequest } from './edit-geometry.js';
+import { isHeic } from '../common/media-types.js';
 
 export const MAX_PLAN_ITEMS = 5000;
 
@@ -39,6 +41,10 @@ export interface PlanItem {
   expectHash?: string;
   /** Undo only: the hash before the undone step. */
   restores?: string;
+  /** Editor: the copy to create at `to`. */
+  edit?: NonNullable<OperationStep['edit']>;
+  /** Undo of an edit: the copy to delete. */
+  remove?: { root: string; path: string };
 }
 
 export interface Plan {
@@ -212,6 +218,44 @@ export class PlannerService {
     return { root: target.root, path };
   }
 
+  /** Editor: crop and/or resize a photo into a new JPEG next to it. */
+  async planEdit(id: string, edit: EditRequest): Promise<Plan> {
+    const [doc] = await this.loadMedia([id]);
+    if (doc.type !== 'image') throw new BadRequestException('Only photos can be edited');
+    if (doc.missing) throw new BadRequestException('The file is missing from disk');
+    if (!doc.width || !doc.height) throw new BadRequestException('Unknown image size; run Sync first');
+    const rect = cropPixels(doc.width, doc.height, edit.crop);
+    const size = outputSize(rect.width, rect.height, edit.resize);
+    const item: PlanItem = {
+      mediaId: String(doc._id),
+      name: doc.name,
+      type: doc.type,
+      from: { root: doc.root, path: doc.path },
+      to: null,
+      metadata: null,
+      skipped: null,
+      warnings: [],
+      hash: doc.hash,
+      edit: { crop: edit.crop ?? null, resize: edit.resize ?? null, width: size.width, height: size.height },
+    };
+    if (!edit.crop && size.width === doc.width && size.height === doc.height) {
+      item.skipped = 'The photo is already that size (photos are never enlarged)';
+    } else {
+      item.to = await this.freeTarget({ root: doc.root, path: editedName(doc.path) }, new Set(), item);
+      if (doc.motionPhoto) item.warnings.push('Motion photo: the copy is a still photo; the original keeps its video');
+      if (isHeic(doc.path)) item.warnings.push('HEIC: the copy is saved as JPEG');
+      if (edit.resize && 'longSide' in edit.resize && edit.resize.longSide > Math.max(rect.width, rect.height)) {
+        item.warnings.push('Photos are never enlarged; the copy keeps the cropped size');
+      }
+    }
+    return this.finish({
+      kind: 'edit',
+      summary: `Edit ${doc.name} (${size.width}×${size.height})`,
+      request: { id, edit },
+      items: [item],
+    });
+  }
+
   /** Reverse plan of an operation, built from the steps that were applied. */
   async planUndo(operationId: string): Promise<Plan> {
     const op = await this.findOperation(operationId);
@@ -225,6 +269,10 @@ export class PlannerService {
     for (const step of [...op.steps].reverse()) {
       const applied = step.applied ?? [];
       if (!applied.length) continue;
+      if (step.created && applied.includes('created')) {
+        items.push(await this.planRemoveCreated(step));
+        continue;
+      }
       const doc = docs.get(step.mediaId);
       const item: PlanItem = {
         mediaId: step.mediaId,
@@ -265,6 +313,29 @@ export class PlannerService {
     });
   }
 
+  /** Undo of an edit: delete the copy, but only while it is unchanged. */
+  private async planRemoveCreated(step: OperationStep): Promise<PlanItem> {
+    const created = step.created!;
+    const doc = created.mediaId && isValidObjectId(created.mediaId) ? await this.media.findById(created.mediaId).lean() : null;
+    const item: PlanItem = {
+      mediaId: created.mediaId ?? '',
+      name: posix.basename(created.path),
+      type: 'image',
+      from: { root: created.root, path: doc?.path ?? created.path },
+      to: null,
+      metadata: null,
+      skipped: null,
+      warnings: [],
+      hash: step.hashAfter ?? '',
+      expectHash: step.hashAfter,
+      remove: { root: created.root, path: doc?.path ?? created.path },
+    };
+    if (!doc || doc.missing) item.skipped = 'The edited copy is no longer in the library';
+    else if (doc.hash !== step.hashAfter) item.skipped = 'The edited copy was changed; delete it by hand if you want';
+    else item.warnings.push('The edited copy will be deleted; the original is not touched');
+    return item;
+  }
+
   async findOperation(id: string) {
     if (!isValidObjectId(id)) throw new NotFoundException('Operation not found');
     const op = await this.operations.findById(id).lean();
@@ -281,7 +352,7 @@ export class PlannerService {
       writable: this.library.writable,
       counts: {
         total: input.items.length,
-        moves: active.filter((i) => i.to).length,
+        moves: active.filter((i) => i.to && !i.edit).length,
         metadata: active.filter((i) => i.metadata).length,
         skipped: input.items.length - active.length,
       },
@@ -299,7 +370,9 @@ export class PlannerService {
         name: i.name,
         hash: i.expectHash ?? i.hash,
         ...(i.restores ? { restores: i.restores } : {}),
-        ...(i.to ? { move: { root: i.from.root, fromPath: i.from.path, toRoot: i.to.root, toPath: i.to.path } } : {}),
+        ...(i.edit && i.to ? { edit: i.edit, created: { root: i.to.root, path: i.to.path } } : {}),
+        ...(i.remove ? { remove: i.remove } : {}),
+        ...(i.to && !i.edit ? { move: { root: i.from.root, fromPath: i.from.path, toRoot: i.to.root, toPath: i.to.path } } : {}),
         ...(i.metadata ? { metadata: i.metadata as OperationStep['metadata'] } : {}),
         status: 'pending' as const,
       }));
