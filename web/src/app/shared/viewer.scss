@@ -128,3 +128,6 @@ dl {
     padding: 56px 8px 8px;
   }
 }
+
+.row-actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.row-actions .original { margin-top: 0; }

@@ -8,12 +8,13 @@ import { PagedList } from '../core/paged-list';
 import { ViewerService } from '../core/viewer.service';
 import { InfiniteScroll } from '../shared/infinite-scroll';
 import { MediaGrid } from '../shared/media-grid';
+import { Selection, SelectionBar } from '../shared/selection';
 import { Thumb } from '../shared/thumb';
 
 /** A category as an Instagram-like profile: highlights (subcategories), tag filters and a grid. */
 @Component({
   selector: 'app-profile',
-  imports: [RouterLink, Thumb, MediaGrid, InfiniteScroll],
+  imports: [RouterLink, Thumb, MediaGrid, InfiniteScroll, SelectionBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (profile(); as p) {
@@ -66,7 +67,14 @@ import { Thumb } from '../shared/thumb';
         </div>
       }
 
-      <app-media-grid [items]="list.items()" (open)="open($event)" />
+      <app-selection-bar [selection]="selection" [items]="list.items()" (changed)="reload()" />
+      <app-media-grid
+        [items]="list.items()"
+        [selectedIds]="selection.ids()"
+        [selecting]="selection.active()"
+        (open)="open($event)"
+        (toggle)="selection.toggle($event)"
+      />
       @if (list.loading()) {
         <p class="loading">Loading…</p>
       } @else if (!list.items().length) {
@@ -122,6 +130,8 @@ export class Profile {
     ),
   );
 
+  readonly selection = new Selection();
+
   constructor() {
     effect(() => {
       // Re-run when any filter changes.
@@ -149,6 +159,11 @@ export class Profile {
       queryParams: { person: this.activePerson() === person ? null : person },
       queryParamsHandling: 'merge',
     });
+  }
+
+  reload(): void {
+    this.list.reset();
+    this.list.loadMore();
   }
 
   open(index: number): void {

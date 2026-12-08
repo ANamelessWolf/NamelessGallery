@@ -1,0 +1,196 @@
+<h1>Organize</h1>
+
+<nav class="tabs" aria-label="Organize sections">
+  <a [routerLink]="[]" [queryParams]="{ tab: 'sources' }" [class.active]="activeTab() === 'sources'">Sources</a>
+  <a [routerLink]="[]" [queryParams]="{ tab: 'tags' }" [class.active]="activeTab() === 'tags'">Tags and people</a>
+  <a [routerLink]="[]" [queryParams]="{ tab: 'issues' }" [class.active]="activeTab() === 'issues'">Issues</a>
+  <a [routerLink]="[]" [queryParams]="{ tab: 'history' }" [class.active]="activeTab() === 'history'">History</a>
+</nav>
+
+@if (readOnly()) {
+  <p class="notice">
+    The library is mounted <strong>read-only</strong> (<code>MEDIA_MODE=ro</code>). You can preview every change, but
+    applying needs <code>MEDIA_MODE=rw</code>.
+  </p>
+}
+@if (error()) {
+  <p class="error">{{ error() }}</p>
+}
+
+@if (pending(); as p) {
+  <section class="card confirm">
+    <h2>{{ p.title }}</h2>
+    <app-plan-view [plan]="p.plan" />
+    @if (running(); as op) {
+      <p>Operation <strong>{{ op.status }}</strong>: {{ doneSteps(op) }} / {{ op.steps.length }} files</p>
+    } @else {
+      <div class="buttons">
+        <button type="button" class="btn" (click)="cancel()">Cancel</button>
+        <button type="button" class="btn primary" [disabled]="busy() || !canConfirm(p)" (click)="confirm()">Apply</button>
+      </div>
+    }
+  </section>
+}
+
+@switch (activeTab()) {
+  @case ('sources') {
+    <p class="muted">
+      Files waiting in an inbox folder or another root. Importing moves them into the library (to the destination, or to the
+      unsorted folder when it is empty). Auto-import runs after each sync.
+    </p>
+    <div class="list">
+      @for (s of sources(); track s.id) {
+        <article class="card source">
+          <div class="title">
+            <strong>{{ s.name }}</strong>
+            <span class="muted small">{{ s.root }}{{ s.folder ? '/' + s.folder : '' }} · {{ s.pending }} files</span>
+          </div>
+          <label>
+            Destination
+            <input
+              [ngModel]="destinationDraft(s)"
+              (ngModelChange)="drafts[s.id] = $event"
+              (blur)="drafts[s.id] !== undefined && saveSource(s, { destination: drafts[s.id].trim() || null })"
+              placeholder="Category/Subcategory (empty = unsorted)"
+              list="org-categories"
+            />
+          </label>
+          <label class="check">
+            <input type="checkbox" [ngModel]="s.autoImport" (ngModelChange)="saveSource(s, { autoImport: $event })" />
+            Auto-import after sync
+          </label>
+          <button type="button" class="btn" [disabled]="busy() || !s.pending" (click)="previewImport(s)">Preview import</button>
+        </article>
+      } @empty {
+        <p class="empty">No sources. Add inbox folders with <code>INBOX_FOLDERS</code> or more roots with <code>MEDIA_ROOTS</code>.</p>
+      }
+    </div>
+    <datalist id="org-categories">
+      @for (c of categories(); track c.name) {
+        <option [value]="c.name"></option>
+      }
+    </datalist>
+  }
+
+  @case ('tags') {
+    <p class="muted">
+      Renaming a tag rewrites every file that has it (and renames its folder when it is a primary tag). Marking a tag as a
+      person moves it to <code>PersonInImage</code>; people are never folder names, so those files move up one level.
+    </p>
+    <input class="filter" type="search" placeholder="Filter tags" [ngModel]="tagFilter()" (ngModelChange)="tagFilter.set($event)" />
+    <table class="tags">
+      <thead>
+        <tr><th>Name</th><th>Kind</th><th>Files</th><th>Rename</th><th></th></tr>
+      </thead>
+      <tbody>
+        @for (t of visibleTags(); track t.key) {
+          <tr>
+            <td>
+              <a [routerLink]="['/search']" [queryParams]="t.kind === 'person' ? { person: t.name } : { tags: t.name }">
+                {{ t.kind === 'person' ? '👤 ' : '#' }}{{ t.name }}
+              </a>
+            </td>
+            <td>{{ t.kind }}@if (t.primaryCount) {<span class="muted small"> · folder for {{ t.primaryCount }}</span>}</td>
+            <td>{{ t.count }}</td>
+            <td>
+              <form class="inline" (ngSubmit)="rename(t)">
+                <input [name]="'rename-' + t.key" [ngModel]="drafts['tag:' + t.key] ?? t.name" (ngModelChange)="drafts['tag:' + t.key] = $event" />
+                <button type="submit" class="btn" [disabled]="busy()">Rename</button>
+              </form>
+            </td>
+            <td>
+              <button type="button" class="btn" [disabled]="busy()" (click)="previewTag(t, { kind: t.kind === 'person' ? 'topic' : 'person' })">
+                {{ t.kind === 'person' ? 'Make topic' : 'Make person' }}
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+
+  @case ('issues') {
+    @if (status()?.lastScan; as scan) {
+      <p class="muted small">Last sync: {{ scan.finishedAt | date: 'medium' }}</p>
+      <section class="card">
+        <h2>Person folders</h2>
+        <p class="muted">Third-level folders named after a person. People are never the primary tag: move the files up and keep the person in their metadata.</p>
+        @for (f of scan.personFolders; track f) {
+          <div class="issue">
+            <code>{{ f }}</code>
+            <button type="button" class="btn" [disabled]="busy()" (click)="previewFlatten(f)">Preview fix</button>
+          </div>
+        } @empty {
+          <p class="ok">None.</p>
+        }
+      </section>
+      <section class="card">
+        <h2>Folders deeper than three levels</h2>
+        <p class="muted">Reported only; NamelessGallery never flattens them on its own. Select their files in Search and move them.</p>
+        @for (f of scan.tooDeepFolders; track f) {
+          <div class="issue"><code>{{ f }}</code></div>
+        } @empty {
+          <p class="ok">None.</p>
+        }
+      </section>
+      <section class="card">
+        <h2>Invalid folder names</h2>
+        @for (f of scan.invalidFolderNames; track f) {
+          <div class="issue"><code>{{ f }}</code></div>
+        } @empty {
+          <p class="ok">None.</p>
+        }
+      </section>
+      <section class="card">
+        <h2>Duplicates and errors</h2>
+        <p>{{ scan.duplicates }} files have identical copies.</p>
+        @for (e of scan.errors; track e.path) {
+          <div class="issue"><code>{{ e.path }}</code> <span class="error">{{ e.error }}</span></div>
+        }
+      </section>
+    } @else {
+      <p class="empty">No sync report yet. Press Sync.</p>
+    }
+  }
+
+  @case ('history') {
+    <div class="list">
+      @for (op of operations(); track op.id) {
+        <article class="card op">
+          <div class="op-head">
+            <button type="button" class="link" (click)="toggleOperation(op)">
+              <strong>{{ op.summary }}</strong>
+            </button>
+            <span class="status" [class]="statusClass(op.status)">{{ op.status }}</span>
+            <span class="muted small">{{ op.createdAt | date: 'medium' }} · {{ op.steps.done }}/{{ op.steps.total }} files</span>
+            <span class="grow"></span>
+            @if (op.canUndo) {
+              <button type="button" class="btn" [disabled]="busy()" (click)="previewUndo(op)">Undo…</button>
+            }
+          </div>
+          @if (op.error) {
+            <p class="error">{{ op.error }}</p>
+          }
+          @if (expanded()?.id === op.id) {
+            <div class="steps">
+              @for (s of expanded()!.steps; track $index) {
+                <div class="step">
+                  <span class="status" [class]="statusClass(s.status)">{{ s.status }}</span>
+                  <span>{{ s.name }}</span>
+                  @if (s.move) {
+                    <span class="muted small">{{ s.move.root }}/{{ s.move.fromPath }} → {{ s.move.toRoot }}/{{ s.move.toPath }}</span>
+                  }
+                  @if (s.error) {
+                    <span class="error small">{{ s.error }}</span>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </article>
+      } @empty {
+        <p class="empty">No operations yet.</p>
+      }
+    </div>
+  }
+}

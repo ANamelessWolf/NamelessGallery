@@ -14,6 +14,7 @@ export const routes: Routes = [
       { path: 'p/:name', loadComponent: () => import('./pages/profile').then((m) => m.Profile), title: 'Profile' },
       { path: 'search', loadComponent: () => import('./pages/search').then((m) => m.Search), title: 'Search' },
       { path: 'map', loadComponent: () => import('./pages/map').then((m) => m.MapPage), title: 'Map' },
+      { path: 'organize', loadComponent: () => import('./pages/organize').then((m) => m.Organize), title: 'Organize' },
       { path: 'settings', loadComponent: () => import('./pages/settings').then((m) => m.Settings), title: 'Settings' },
     ],
   },

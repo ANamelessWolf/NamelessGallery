@@ -41,6 +41,8 @@ export const mediaQuerySchema = z.object({
   favorite: z.stringbool().optional(),
   root: z.string().optional(),
   inbox: z.stringbool().optional(),
+  /** Files directly inside this root-relative folder (use with root). */
+  folder: z.string().max(500).optional(),
   bbox: bboxSchema,
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(60),
@@ -71,6 +73,10 @@ export function buildMediaFilter(q: Omit<MediaQuery, 'cursor' | 'limit'>): Query
   if (q.type) and.push({ type: q.type });
   if (q.favorite != null) and.push({ favorite: q.favorite });
   if (q.inbox != null) and.push({ inbox: q.inbox });
+  if (q.folder != null) {
+    const folder = q.folder.replace(/^\/+|\/+$/g, '');
+    and.push({ path: new RegExp(folder ? `^${escapeRegex(folder)}/[^/]+$` : '^[^/]+$') });
+  }
   if (q.from || q.to) {
     const range: Record<string, Date> = {};
     if (q.from) range.$gte = new Date(q.from);

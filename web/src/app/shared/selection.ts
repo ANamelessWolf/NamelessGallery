@@ -1,0 +1,79 @@
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { Media } from '../core/models';
+import { BulkEdit } from './bulk-edit';
+
+/** Selected media ids of one page. */
+export class Selection {
+  readonly active = signal(false);
+  readonly ids = signal<ReadonlySet<string>>(new Set());
+  readonly count = computed(() => this.ids().size);
+
+  toggle(id: string): void {
+    const next = new Set(this.ids());
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.ids.set(next);
+    this.active.set(true);
+  }
+
+  selectAll(ids: string[]): void {
+    this.ids.set(new Set([...this.ids(), ...ids]));
+    this.active.set(true);
+  }
+
+  clear(): void {
+    this.ids.set(new Set());
+    this.active.set(false);
+  }
+}
+
+/** "Select" button, then a sticky bar with the count and "Edit…". */
+@Component({
+  selector: 'app-selection-bar',
+  imports: [BulkEdit],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @let sel = selection();
+    @if (!sel.active()) {
+      <button type="button" class="btn" (click)="sel.active.set(true)">Select</button>
+    } @else {
+      <div class="bar">
+        <strong>{{ sel.count() }} selected</strong>
+        <button type="button" class="btn" (click)="sel.selectAll(itemIds())">Select all {{ items().length }} loaded</button>
+        <span class="grow"></span>
+        <button type="button" class="btn primary" [disabled]="!sel.count()" (click)="editing.set(true)">Edit…</button>
+        <button type="button" class="btn" (click)="sel.clear()">Cancel</button>
+      </div>
+    }
+    @if (editing()) {
+      <app-bulk-edit [ids]="selectedList()" [offset]="firstOffset()" (closed)="onClosed($event)" />
+    }
+  `,
+  styles: `
+    :host { display: contents; }
+    .bar { position: sticky; top: 58px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; margin-bottom: 8px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
+    .grow { flex: 1; }
+  `,
+})
+export class SelectionBar {
+  readonly selection = input.required<Selection>();
+  readonly items = input.required<Media[]>();
+  /** Emits after an operation ran, so the page reloads its list. */
+  readonly changed = output<void>();
+  readonly editing = signal(false);
+
+  readonly itemIds = computed(() => this.items().map((m) => m.id));
+  readonly selectedList = computed(() => [...this.selection().ids()]);
+  readonly firstOffset = computed(() => {
+    const ids = this.selection().ids();
+    return this.items().find((m) => ids.has(m.id))?.takenAtOffset ?? null;
+  });
+
+  onClosed(ran: boolean): void {
+    this.editing.set(false);
+    if (ran) {
+      this.selection().clear();
+      this.changed.emit();
+    }
+  }
+}

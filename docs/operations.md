@@ -1,0 +1,80 @@
+# Organizing: operations, previews and undo
+
+Phase 3 adds every feature that writes to the library. They all follow the same pattern:
+
+1. **Plan.** The API turns a request (bulk edit, import, tag change, undo) into a plan: for each file, where it moves and which metadata changes. Planning never touches files.
+2. **Preview.** Every write endpoint is a preview unless the client sends `dryRun=false`. The web app always shows the plan first.
+3. **Operation.** On confirmation the API plans again (never trusting the client's copy), stores the plan as an operation in `operations` and queues it.
+4. **Run.** The worker runs operations one at a time (`operations` queue, concurrency 1). Each step is checked and applied separately.
+5. **Undo.** Any finished operation can be undone; the undo is itself an operation with a preview.
+
+Executing requires `MEDIA_MODE=rw`. With `ro`, previews work and execution answers 403.
+
+## What a step does
+
+For each file the worker:
+
+1. Checks that the file still sits where the plan expected it and still has the content hash it was planned against. Otherwise the step fails with "File changed since the plan was made" (run Sync and preview again).
+2. Writes the metadata with ExifTool (`-overwrite_original`, pixels untouched; see [metadata.md](metadata.md)).
+3. Moves the file with `safeMove`: never overwrites (a taken name gets ` (n)`), and across volumes copies, verifies the SHA-256 and only then deletes the original.
+4. Removes folders the move left empty (never the root, inbox folders or the unsorted folder; `rmdir` cannot delete files).
+5. Re-reads the file into the index and reuses its thumbnails under the new hash.
+
+A failing step does not stop the others. The operation ends as `done`, `partial` or `failed`; steps that were half applied (metadata written, move failed) are recorded so they can still be undone.
+
+## Change request
+
+`PATCH /api/media/bulk?dryRun=true` with `{ ids, changes }`. Every field is optional:
+
+| Field | Effect |
+| --- | --- |
+| `addTags`, `removeTags` | Topic tags (`dc:subject`, and IPTC/XP keywords for JPEG) |
+| `addPeople`, `removePeople` | People (`PersonInImage` + `dc:subject`) |
+| `renameTag: { from, to }` | Renames a tag or person; renames its folder when it is the primary tag |
+| `tagToPerson`, `personToTag` | Moves a name between topics and people |
+| `primaryTag: string \| null` | Third folder level. `null` moves the file up to its subcategory |
+| `placement: { category, subcategory }` | Moves the file. `category: null` = the unsorted folder |
+| `description: string \| null` | `dc:description` |
+| `favorite: boolean` | `Rating` 5, or 0 when unmarking a rating ≥ 4 |
+| `takenAt: { local, offset }` | Capture time as local wall time + UTC offset |
+| `shiftMinutes` | Shifts the capture time (wrong camera clock), keeps the offset |
+| `location: { lat, lng } \| null` | GPS (photos) / `GPSCoordinates` (videos) |
+
+Library rules applied by the planner:
+
+- A person is never the primary tag; asking for it is ignored with a warning.
+- A primary tag needs a category and a subcategory (three-level rule).
+- Removing the primary tag from a file's tags moves it up one level.
+- Folders deeper than three levels are never flattened unless the request moves those files explicitly.
+- Formats ExifTool cannot write (AVI, MKV, WebM) can still be moved; their metadata changes are skipped with a warning.
+
+## Sources and import
+
+Sources come from the configuration: each inbox folder of the library root (`INBOX_FOLDERS`, e.g. `Camera Roll`) and each other root (e.g. `Videos`, `Secondary`). Per source the user sets:
+
+- **Destination**: `Category` or `Category/Subcategory`. Empty means the unsorted folder (`UNSORTED_FOLDER`, default `_Por clasificar`).
+- **Auto-import**: after each scan, with `MEDIA_MODE=rw`, files in the source are imported without a preview. Skipped while another operation is pending.
+
+`POST /api/sources/:id/import?dryRun=true` with `{ destination?, mediaIds?, addTags? }`.
+
+## Tags
+
+`PATCH /api/tags/:key?dryRun=true` with `{ name?, kind? }` plans the rewrite of every file that carries the tag. Marking a topic as a person moves its folder files up one level (the scan report lists such "person folders"; the Organize → Issues page fixes them).
+
+## Undo
+
+`POST /api/operations/:id/undo?dryRun=true` builds the reverse plan from the steps that were applied: files move back (with a ` (n)` suffix if the old name was taken meanwhile) and metadata is written back to its previous values.
+
+- Undo restores the values, not the exact bytes: ExifTool rewrites the metadata block, so the file's hash changes. Earlier operations are re-linked to the new hash so they can still be undone in reverse order.
+- A file changed after the operation (by a later operation or outside NamelessGallery) is skipped; undo the later operation first.
+- An undo cannot be undone; make the change again instead.
+
+## Testing safely
+
+Never test writes on the real library. Copy the synthetic sample library and point a separate stack at the copy:
+
+```bash
+node backend/scripts/make-sample-library.mjs
+cp -r sample-library data/rw-library        # data/ is git-ignored
+# .env for the test stack: MEDIA_MODE=rw, MEDIA_ROOTS pointing at data/rw-library, a separate MONGO_URL database
+```

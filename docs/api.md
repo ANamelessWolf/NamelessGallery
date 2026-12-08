@@ -24,7 +24,7 @@ Android QR payload: `namelessgallery://pair?server=<url-encoded base URL>&token=
 | GET | `/feed` | `seed`, `cursor`, `limit` (≤100) | `{ mode, seed, items, nextCursor }`. Keep the returned `seed` for the session |
 | GET | `/categories` | | Profiles: name, counts, cover, number of highlights |
 | GET | `/categories/:name` | | Profile: summary, subcategories (highlights, `name: null` = "No subcategory"), top tags, people |
-| GET | `/media` | `category`, `sub` (`__none__` = no subcategory), `tags` (csv, all), `person` (csv, all), `q`, `from`, `to` (ISO date or datetime; a plain `to` date includes the whole day), `type` (`image`/`video`), `favorite`, `root`, `inbox`, `bbox` (`west,south,east,north`), `cursor`, `limit` (≤200) | Newest first. `{ items, nextCursor }` |
+| GET | `/media` | `category`, `sub` (`__none__` = no subcategory), `tags` (csv, all), `person` (csv, all), `q`, `from`, `to` (ISO date or datetime; a plain `to` date includes the whole day), `type` (`image`/`video`), `favorite`, `root`, `inbox`, `folder` (files directly in this root-relative folder), `bbox` (`west,south,east,north`), `cursor`, `limit` (≤200) | Newest first. `{ items, nextCursor }` |
 | GET | `/media/tags` | | All topic tags and people with counts |
 | GET | `/media/:id` | | One item plus `duplicates` count |
 | GET | `/media/:id/thumb` | `size` (320, 640, 1600 — rounded up) | WebP. `404` while not generated (it is queued with priority) |
@@ -45,16 +45,21 @@ URLs in DTOs are relative to the server and include a content-hash version, so c
 | PATCH | `/settings` | partial of the above | |
 | GET | `/health` | | Public |
 
-## Organize (phase 3, needs `MEDIA_MODE=rw` to execute; previews work read-only)
+## Organize (phase 3)
 
-| Method | Path | Notes |
-| --- | --- | --- |
-| GET | `/sources` | Import origins (roots and inbox folders) with pending counts |
-| PATCH | `/sources/:id` | `{ destination, autoImport, enabled }` |
-| POST | `/sources/:id/import?dryRun=true` | `{ destination?, mediaIds? }` → plan. `dryRun=false` queues the operation |
-| PATCH | `/media/bulk?dryRun=true` | `{ ids, changes }` → plan; see [operations.md](operations.md) |
-| POST | `/media/:id/edit` | `{ crop?, resize?, dryRun? }` (phase 4) |
-| GET | `/operations` | History |
-| GET | `/operations/:id` | Steps and status |
-| POST | `/operations/:id/undo` | Queues the reverse operation |
-| GET/POST/PATCH | `/tags`, `/tags/:key` | Declare people, rename (phase 3) |
+Every write is a **preview unless `dryRun=false`** is sent. Previews work with `MEDIA_MODE=ro`; executing needs `rw` (403 otherwise). Details and rules: [operations.md](operations.md).
+
+| Method | Path | Body | Notes |
+| --- | --- | --- | --- |
+| PATCH | `/media/bulk?dryRun=` | `{ ids, changes }` | Bulk edit. `200 { operationId, plan }` |
+| GET | `/sources` | | Import origins (inbox folders and other roots) with `pending` counts |
+| PATCH | `/sources/:id` | `{ destination?, autoImport?, enabled? }` | Destination is `Category` or `Category/Subcategory`; `null` = unsorted folder |
+| POST | `/sources/:id/import?dryRun=` | `{ destination?, mediaIds?, addTags? }` | `200 { operationId, plan }` |
+| GET | `/tags` | | `[{ key, name, kind, count, primaryCount }]` |
+| PATCH | `/tags/:key?dryRun=` | `{ name?, kind? }` | Rename and/or mark as person/topic. `200 { operationId, plan, tag }` |
+| GET | `/operations` | `?limit, before` | History, newest first, with step counts and `canUndo` |
+| GET | `/operations/:id` | | Steps with status, moves and metadata before/after |
+| POST | `/operations/:id/undo?dryRun=` | | Reverse plan; `200 { operationId, plan }` |
+| POST | `/media/:id/edit` | `{ crop?, resize?, dryRun? }` | Phase 4 |
+
+Plan: `{ kind, summary, writable, counts { total, moves, metadata, skipped }, warnings[], items[] }`; each item has `mediaId, name, from {root,path}, to {root,path} | null, metadata { before, after } | null, skipped, warnings[]`. `operationId` is `null` for previews and when nothing would change.

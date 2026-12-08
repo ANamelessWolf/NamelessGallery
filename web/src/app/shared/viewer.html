@@ -84,8 +84,14 @@
             <dd>Folder is deeper than three levels</dd>
           }
         </dl>
-        <a class="original" [href]="m.fileUrl" target="_blank" rel="noopener">Open original</a>
+        <div class="row-actions">
+          <button type="button" class="btn" (click)="editing.set(true)">Edit…</button>
+          <a class="original" [href]="m.fileUrl" target="_blank" rel="noopener">Open original</a>
+        </div>
       </aside>
+    }
+    @if (editing()) {
+      <app-bulk-edit [ids]="[m.id]" [offset]="m.takenAtOffset" (closed)="onEdited($event)" />
     }
   </div>
 }

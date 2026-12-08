@@ -84,6 +84,7 @@ export interface MediaFilters {
   favorite?: boolean;
   root?: string;
   inbox?: boolean;
+  folder?: string;
   bbox?: string;
 }
 
@@ -133,4 +134,104 @@ export interface MapCluster {
   placeName: string | null;
   /** [west, south, east, north] */
   bbox: [number, number, number, number];
+}
+
+/** Bulk edit request (PATCH /api/media/bulk). Omitted fields stay unchanged. */
+export interface Changes {
+  addTags?: string[];
+  removeTags?: string[];
+  addPeople?: string[];
+  removePeople?: string[];
+  renameTag?: { from: string; to: string };
+  primaryTag?: string | null;
+  placement?: { category: string | null; subcategory: string | null };
+  description?: string | null;
+  favorite?: boolean;
+  takenAt?: { local: string; offset: string };
+  shiftMinutes?: number;
+  location?: { lat: number; lng: number } | null;
+}
+
+export interface MetadataFields {
+  tags: string[];
+  people: string[];
+  description: string | null;
+  rating: number;
+  takenAt: string | null;
+  takenAtOffset: string | null;
+  location: { lat: number; lng: number } | null;
+}
+
+export interface PlanItem {
+  mediaId: string;
+  name: string;
+  type: MediaType;
+  from: { root: string; path: string };
+  to: { root: string; path: string } | null;
+  metadata: { before: Partial<MetadataFields>; after: Partial<MetadataFields> } | null;
+  skipped: string | null;
+  warnings: string[];
+}
+
+export interface Plan {
+  kind: OperationKind;
+  summary: string;
+  writable: boolean;
+  items: PlanItem[];
+  counts: { total: number; moves: number; metadata: number; skipped: number };
+  warnings: string[];
+}
+
+export interface PlanResult {
+  operationId: string | null;
+  plan: Plan;
+}
+
+export type OperationKind = 'import' | 'bulk-edit' | 'edit' | 'undo';
+export type OperationStatus = 'pending' | 'running' | 'done' | 'partial' | 'failed' | 'undone' | 'partially-undone';
+
+export interface OperationSummary {
+  id: string;
+  kind: OperationKind;
+  status: OperationStatus;
+  summary: string;
+  undoOf: string | null;
+  undoneBy: string | null;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+  steps: { total: number; done: number; failed: number };
+  canUndo: boolean;
+}
+
+export interface OperationStep {
+  mediaId: string;
+  name: string;
+  move?: { root: string; fromPath: string; toRoot: string; toPath: string };
+  metadata?: { before: Partial<MetadataFields>; after: Partial<MetadataFields> };
+  status: 'pending' | 'done' | 'failed' | 'undone' | 'skipped';
+  error?: string;
+}
+
+export interface OperationDetail extends Omit<OperationSummary, 'steps'> {
+  steps: OperationStep[];
+}
+
+export interface Source {
+  id: string;
+  name: string;
+  root: string;
+  folder: string;
+  destination: string | null;
+  autoImport: boolean;
+  enabled: boolean;
+  pending: number;
+}
+
+export interface TagInfo {
+  key: string;
+  name: string;
+  kind: 'topic' | 'person';
+  count: number;
+  primaryCount: number;
 }

@@ -14,7 +14,7 @@
         │ ExifTool, sharp,  │
         │ ffmpeg, libheif   │
         └───┬───────────────┘
-            │ bind mounts (ro until phase 3)
+            │ bind mounts (MEDIA_MODE=ro or rw)
    /media/Main  /media/Secondary  /media/Videos        /data/thumbs (volume)
 ```
 

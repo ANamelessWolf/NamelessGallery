@@ -1,0 +1,24 @@
+:host { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; }
+.backdrop { position: absolute; inset: 0; background: rgb(0 0 0 / 0.6); }
+.dialog {
+  position: relative;
+  width: min(860px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+}
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+header h2 { margin: 0; }
+.icon { background: none; border: 0; color: var(--muted); font-size: 1.2rem; cursor: pointer; }
+.form { display: grid; gap: 12px; }
+fieldset { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+legend { color: var(--muted); padding: 0 6px; font-size: .9rem; }
+label { display: grid; gap: 4px; font-size: .9rem; }
+label.check { display: flex; align-items: center; gap: 8px; }
+label.span { grid-column: 1 / -1; }
+footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.error { color: var(--danger); margin: 4px 0; }

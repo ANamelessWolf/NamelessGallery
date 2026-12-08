@@ -3,12 +3,13 @@ import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { Media, NO_SUBCATEGORY } from '../core/models';
 import { ViewerService } from '../core/viewer.service';
+import { BulkEdit } from './bulk-edit';
 import { BytesPipe, DurationPipe, TakenAtPipe } from './format';
 
 /** Full-screen viewer: photo (1600 px) or video, with an info panel. */
 @Component({
   selector: 'app-viewer',
-  imports: [RouterLink, TakenAtPipe, BytesPipe, DurationPipe],
+  imports: [RouterLink, TakenAtPipe, BytesPipe, DurationPipe, BulkEdit],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './viewer.html',
   styleUrl: './viewer.scss',
@@ -30,10 +31,14 @@ export class Viewer {
   /** Fresh details (duplicates count, transcode state) for the current item. */
   readonly details = signal<Media | null>(null);
   readonly noSub = NO_SUBCATEGORY;
+  readonly editing = signal(false);
+  /** Bumped after an edit to fetch the item again. */
+  private readonly reloadTick = signal(0);
 
   constructor() {
     effect((onCleanup) => {
       const m = this.current();
+      this.reloadTick();
       this.details.set(null);
       if (!m) return;
       const sub = this.api.mediaItem(m.id).subscribe((d) => this.details.set(d));
@@ -42,6 +47,11 @@ export class Viewer {
   }
 
   readonly media = computed(() => this.details() ?? this.current());
+
+  onEdited(ran: boolean): void {
+    this.editing.set(false);
+    if (ran) this.reloadTick.update((n) => n + 1);
+  }
 
   close(): void {
     this.viewer.close();
@@ -57,7 +67,7 @@ export class Viewer {
 
   @HostListener('document:keydown', ['$event'])
   onKey(event: KeyboardEvent): void {
-    if (!this.state()) return;
+    if (!this.state() || this.editing()) return;
     const target = event.target as HTMLElement | null;
     if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
     if (event.key === 'Escape') this.close();

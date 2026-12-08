@@ -18,6 +18,7 @@ import { Viewer } from '../shared/viewer';
         <a routerLink="/profiles" routerLinkActive="active">Profiles</a>
         <a routerLink="/search" routerLinkActive="active">Search</a>
         <a routerLink="/map" routerLinkActive="active">Map</a>
+        <a routerLink="/organize" routerLinkActive="active">Organize</a>
         <a routerLink="/settings" routerLinkActive="active">Settings</a>
       </nav>
       <div class="actions">

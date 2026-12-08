@@ -23,7 +23,7 @@ docker compose --profile app up -d --build   # api + worker + mongo + redis
 
 Open `http://<pc-ip>:3000` (or the `API_PORT` you set), enter the pairing secret, and press **Sync**. To pair the Android app, open **Settings → Devices** and scan the QR code from the app.
 
-Keep `MEDIA_MODE=ro` until you have tested the organize features on a copy of the library.
+Keep `MEDIA_MODE=ro` until you have tested the organize features on a copy of the library (see [docs/operations.md](docs/operations.md#testing-safely)). In read-only mode every change can still be previewed.
 
 ## Development
 
@@ -32,6 +32,7 @@ See [CLAUDE.md](CLAUDE.md) for commands and rules, and [docs/](docs/) for detail
 - [Architecture](docs/architecture.md)
 - [API](docs/api.md)
 - [Metadata mapping](docs/metadata.md)
+- [Organizing: operations and undo](docs/operations.md)
 - [Open decisions](docs/decisions.md)
 
 A synthetic sample library for development: `cd backend && node scripts/make-sample-library.mjs` (writes to `sample-library/`, git-ignored).

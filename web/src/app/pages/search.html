@@ -81,7 +81,14 @@
     }
   </div>
 } @else {
-  <app-media-grid [items]="list.items()" (open)="open($event)" />
+  <app-selection-bar [selection]="selection" [items]="list.items()" (changed)="reload()" />
+  <app-media-grid
+    [items]="list.items()"
+    [selectedIds]="selection.ids()"
+    [selecting]="selection.active()"
+    (open)="open($event)"
+    (toggle)="selection.toggle($event)"
+  />
   @if (list.loading()) {
     <p class="loading">Loading…</p>
   } @else if (!list.items().length) {

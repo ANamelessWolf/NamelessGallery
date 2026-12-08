@@ -11,7 +11,13 @@ import {
   Media,
   MediaFilters,
   NameCount,
+  OperationDetail,
+  OperationSummary,
   Page,
+  PlanResult,
+  Changes,
+  Source,
+  TagInfo,
   UserSettings,
 } from './models';
 
@@ -88,5 +94,47 @@ export class ApiService {
 
   revokeDevice(id: string): Observable<void> {
     return this.http.delete<void>(`/api/auth/devices/${id}`);
+  }
+
+  // Organize (phase 3). Every call is a preview unless execute is true.
+
+  bulkEdit(ids: string[], changes: Changes, execute = false): Observable<PlanResult> {
+    return this.http.patch<PlanResult>('/api/media/bulk', { ids, changes }, { params: { dryRun: String(!execute) } });
+  }
+
+  sources(): Observable<Source[]> {
+    return this.http.get<Source[]>('/api/sources');
+  }
+
+  updateSource(id: string, patch: Partial<Pick<Source, 'destination' | 'autoImport' | 'enabled'>>): Observable<Source> {
+    return this.http.patch<Source>(`/api/sources/${id}`, patch);
+  }
+
+  importSource(
+    id: string,
+    body: { destination?: string | null; mediaIds?: string[]; addTags?: string[] },
+    execute = false,
+  ): Observable<PlanResult> {
+    return this.http.post<PlanResult>(`/api/sources/${id}/import`, body, { params: { dryRun: String(!execute) } });
+  }
+
+  tagList(): Observable<TagInfo[]> {
+    return this.http.get<TagInfo[]>('/api/tags');
+  }
+
+  updateTag(key: string, patch: { name?: string; kind?: 'topic' | 'person' }, execute = false): Observable<PlanResult> {
+    return this.http.patch<PlanResult>(`/api/tags/${encodeURIComponent(key)}`, patch, { params: { dryRun: String(!execute) } });
+  }
+
+  operations(before?: string): Observable<OperationSummary[]> {
+    return this.http.get<OperationSummary[]>('/api/operations', { params: toParams({ before, limit: 50 }) });
+  }
+
+  operation(id: string): Observable<OperationDetail> {
+    return this.http.get<OperationDetail>(`/api/operations/${id}`);
+  }
+
+  undo(id: string, execute = false): Observable<PlanResult> {
+    return this.http.post<PlanResult>(`/api/operations/${id}/undo`, {}, { params: { dryRun: String(!execute) } });
   }
 }

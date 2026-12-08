@@ -8,11 +8,12 @@ import { PagedList } from '../core/paged-list';
 import { ViewerService } from '../core/viewer.service';
 import { InfiniteScroll } from '../shared/infinite-scroll';
 import { MediaGrid } from '../shared/media-grid';
+import { Selection, SelectionBar } from '../shared/selection';
 
 /** Combinable search: category, subcategory, tags, people, name/text and dates. State lives in the URL. */
 @Component({
   selector: 'app-search',
-  imports: [FormsModule, MediaGrid, InfiniteScroll],
+  imports: [FormsModule, MediaGrid, InfiniteScroll, SelectionBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './search.html',
   styles: `
@@ -61,6 +62,7 @@ export class Search {
   readonly hasFilters = computed(() => Object.values(this.filters()).some((v) => (Array.isArray(v) ? v.length : v != null)));
 
   readonly list = new PagedList<Media>((cursor) => this.api.media(this.filters(), cursor));
+  readonly selection = new Selection();
 
   constructor() {
     effect(() => {
@@ -111,6 +113,11 @@ export class Search {
     if (!current.includes(value)) current.push(value);
     this.form[field] = current.join(', ');
     this.apply();
+  }
+
+  reload(): void {
+    this.list.reset();
+    this.list.loadMore();
   }
 
   open(index: number): void {

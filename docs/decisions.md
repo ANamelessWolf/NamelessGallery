@@ -20,3 +20,8 @@
 - **Map clustering:** server-side grid aggregation by zoom level.
 - **Empty optional roots:** mounted from `./empty` (the brief called it `vacio/`; renamed to English).
 - **Telemetry:** the NestJS scaffold's `@nestjs/observe` (external SaaS telemetry) was removed; nothing leaves the LAN.
+- **Writes are previews by default:** organize endpoints only execute with an explicit `dryRun=false`.
+- **Undo restores values, not bytes:** ExifTool rewrites the metadata block, so an undone file has a new hash; earlier operations are re-linked to it. Keeping byte-exact backups would double the disk use of every edited video.
+- **Empty folders:** folders a move leaves empty are removed (never the root, inbox folders or the unsorted folder).
+- **Auto-import:** per source, off by default; runs after each scan only with `MEDIA_MODE=rw` and only when no other operation is pending.
+
