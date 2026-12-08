@@ -28,12 +28,12 @@ export class LibraryProcessor extends WorkerHost implements OnApplicationBootstr
         { every: this.config.scanIntervalMinutes * 60_000 },
         { name: JOB_SCAN_SCHEDULE, data: { reason: 'schedule' } satisfies ScanJobData },
       );
+      // The scheduler also fires right away, which covers the startup scan.
       this.logger.log(`Periodic scan every ${this.config.scanIntervalMinutes} min`);
     } else {
       await this.queue.removeJobScheduler(JOB_SCAN_SCHEDULE);
+      await this.jobs.enqueueScan({ reason: 'startup' });
     }
-    // Initial scan when the worker starts.
-    await this.jobs.enqueueScan({ reason: 'startup' });
   }
 
   async process(job: Job<ScanJobData>): Promise<unknown> {

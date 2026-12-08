@@ -1,0 +1,60 @@
+# CLAUDE.md
+
+Self-hosted, Instagram-style gallery for the photos and videos of a Windows PC synced with OneDrive. LAN only (remote access via Tailscale, handled by the user).
+
+## Language
+
+- Code, identifiers, comments, UI text and documentation: **English**.
+- Conversation with the user: Spanish.
+- User data (folder names like `_Por clasificar`, tags, categories) is kept as-is.
+
+## Layout
+
+| Folder | Content |
+| --- | --- |
+| `backend/` | NestJS 12 (ESM, Vitest). Entries: `src/main.api.ts`, `src/main.worker.ts`, `src/cli.ts` |
+| `web/` | Angular 22 (standalone, signals, zoneless). Served by the API on the same port |
+| `mobile/` | Flutter app (Android phone and tablet) |
+| `docs/` | Architecture, API, metadata mapping, operations |
+| `scripts/` | `media-check.mjs` (read-only diagnostics of mounted folders) |
+
+Root: `docker-compose.yml` (+ `docker-compose.dev.yml`), `.env.example`, `backend/Dockerfile` (built with context `.`).
+
+## Safety rules (the library is irreplaceable)
+
+- Develop and test against the synthetic sample library (`node backend/scripts/make-sample-library.mjs` → `sample-library/`). Never run write tests on the real library.
+- `MEDIA_MODE=ro` mounts media read-only. Every write path must call `LibraryService.assertWritable()`.
+- Never overwrite: free names get a ` (n)` suffix (`common/safe-fs.ts`).
+- Moves across volumes: copy, verify SHA-256, then delete (`safeMove`).
+- Every write operation has a `dryRun` preview and is recorded in `operations` so it can be undone.
+- Scanning never modifies files (writing metadata makes OneDrive re-upload them).
+- Never commit `.env`, photos, thumbnails, `sample-library/`, `data/`.
+
+## Library rules
+
+- `<category>/<subcategory>/<primaryTag>/<file>`, max three folder levels; deeper is reported, never flattened.
+- The folder gives the primary tag (not the order of `dc:subject`). A person is never the primary tag.
+- `tags` = `dc:subject` (+ IPTC Keywords / XPKeywords) minus `PersonInImage`.
+- Files are identified by content hash, so moves made in Explorer are detected.
+- Inbox folders (`INBOX_FOLDERS`, e.g. Camera Roll) and `UNSORTED_FOLDER` are not categories.
+
+## Commands
+
+```bash
+# backend (Node >= 22.12; use `npx npm@11 install` if npm 10 fails with "edgesOut")
+cd backend && npm test && npm run build && npm run typecheck
+# web (Angular CLI 22 needs Node >= 22.22; without it: npx -y -p node@24 -c "node node_modules/@angular/cli/bin/ng.js build")
+cd web && npm run build && npm test
+# mobile
+cd mobile && flutter analyze && flutter test
+# full stack
+docker compose --profile app up -d --build
+```
+
+## Conventions
+
+- Backend: relative imports end in `.js`; validation with Zod via `@Body({ schema })` / `@Query({ schema })`; never `import type` an injected class; POST actions use `@HttpCode(200)`.
+- API routes live under `/api`. Every route needs a device token (Bearer header or `ng_token` cookie) except `POST /api/auth/pair`, `/api/auth/logout` and `/api/health`.
+- Web: signals + `OnPush`; effects that write signals must use `untracked` for state they also read.
+- Branches per phase/feature; commits are fine, never open PRs (the user reviews and pushes).
+- Decisions still open are listed in `docs/decisions.md`; ask before assuming.

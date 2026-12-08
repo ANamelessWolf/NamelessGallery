@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/.angular
+**/.env
+**/.env.*
+!.env.example
+.git
+data
+sample-library
+empty
+mobile
+Prompts
+backend/.agents
+backend/.claude
