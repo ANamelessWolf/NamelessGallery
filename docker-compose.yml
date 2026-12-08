@@ -69,7 +69,8 @@ services:
       - ${MEDIA_MAIN:?MEDIA_MAIN is required}:/media/Main:${MEDIA_MODE:-ro}
       - ${MEDIA_SECONDARY:-./empty}:/media/Secondary:${MEDIA_MODE:-ro}
       - ${MEDIA_VIDEOS:-./empty}:/media/Videos:${MEDIA_MODE:-ro}
-      - thumbs:/data/thumbs
+      # THUMBS_PATH (.env): host folder for thumbnails; empty = the Docker volume "thumbs".
+      - ${THUMBS_PATH:-thumbs}:/data/thumbs
       - geo:/data/geo
     depends_on:
       mongo:
@@ -88,7 +89,8 @@ services:
       - ${MEDIA_MAIN:?MEDIA_MAIN is required}:/media/Main:${MEDIA_MODE:-ro}
       - ${MEDIA_SECONDARY:-./empty}:/media/Secondary:${MEDIA_MODE:-ro}
       - ${MEDIA_VIDEOS:-./empty}:/media/Videos:${MEDIA_MODE:-ro}
-      - thumbs:/data/thumbs
+      # THUMBS_PATH (.env): host folder for thumbnails; empty = the Docker volume "thumbs".
+      - ${THUMBS_PATH:-thumbs}:/data/thumbs
       - geo:/data/geo
     depends_on:
       api:
