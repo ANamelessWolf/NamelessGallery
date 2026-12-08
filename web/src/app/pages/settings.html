@@ -26,8 +26,24 @@
     <p class="muted small">Pair the Android app: create a device and scan the QR code from the app's setup screen.</p>
     <div class="row">
       <label>Device name <input [(ngModel)]="newDeviceName" /></label>
-      <label>Server URL (as seen from the phone) <input [(ngModel)]="serverUrl" /></label>
+      <label>
+        Server URL (as seen from the phone)
+        <input [ngModel]="serverUrl()" (ngModelChange)="serverUrl.set($event)" list="server-urls" />
+        <datalist id="server-urls">
+          @for (url of serverUrls(); track url) {
+            <option [value]="url"></option>
+          }
+        </datalist>
+      </label>
     </div>
+    @if (status(); as s) {
+      @if (!s.publicUrls?.length && openedOnLoopback) {
+        <p class="muted small">
+          This page was opened through localhost. Type the PC's LAN or Tailscale address, or set
+          <code>PUBLIC_URLS</code> in <code>.env</code> so it is filled in for you.
+        </p>
+      }
+    }
     <button class="btn primary" type="button" (click)="addDevice()">Create device and show QR</button>
     @if (qr(); as q) {
       <div class="qr">

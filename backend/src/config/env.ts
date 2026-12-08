@@ -35,6 +35,7 @@ const EnvSchema = z.object({
   SCAN_INTERVAL_MINUTES: z.coerce.number().min(0).default(60),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
   TZ: z.string().optional(),
+  PUBLIC_URLS: z.string().default('').transform(csv),
 });
 
 export type AppConfig = {
@@ -54,6 +55,8 @@ export type AppConfig = {
   scanIntervalMinutes: number;
   workerConcurrency: number;
   timeZone?: string;
+  /** How phones reach the server (LAN IP, Tailscale...): defaults for the pairing QR. */
+  publicUrls: string[];
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -81,5 +84,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     scanIntervalMinutes: e.SCAN_INTERVAL_MINUTES,
     workerConcurrency: e.WORKER_CONCURRENCY,
     timeZone: e.TZ,
+    publicUrls: e.PUBLIC_URLS.map((url) => url.replace(/\/+$/, '')),
   };
 }

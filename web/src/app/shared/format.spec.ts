@@ -1,6 +1,6 @@
 import { formatBytes, formatDuration, formatTakenAt } from './format';
 import { toParams } from '../core/api.service';
-import { pairingUri } from '../pages/settings';
+import { defaultServerUrl, pairingUri } from '../pages/settings';
 
 describe('format helpers', () => {
   it('formats durations', () => {
@@ -35,6 +35,21 @@ describe('pairingUri', () => {
     expect(pairingUri('http://192.168.1.5:3000', 'a b')).toBe(
       'namelessgallery://pair?server=http%3A%2F%2F192.168.1.5%3A3000&token=a%20b',
     );
+  });
+});
+
+describe('defaultServerUrl', () => {
+  const urls = ['http://192.168.1.235:3080', 'http://100.64.0.1:3080'];
+
+  it('replaces localhost with the first public url', () => {
+    expect(defaultServerUrl('http://localhost:3080', urls)).toBe(urls[0]);
+    expect(defaultServerUrl('http://127.0.0.1:3080', urls)).toBe(urls[0]);
+    expect(defaultServerUrl('http://[::1]:3080', urls)).toBe(urls[0]);
+  });
+
+  it('keeps a reachable origin and falls back without public urls', () => {
+    expect(defaultServerUrl('http://100.64.0.1:3080', urls)).toBe('http://100.64.0.1:3080');
+    expect(defaultServerUrl('http://localhost:3080', [])).toBe('http://localhost:3080');
   });
 });
 

@@ -40,7 +40,7 @@ URLs in DTOs are relative to the server and include a content-hash version, so c
 | Method | Path | Body | Notes |
 | --- | --- | --- | --- |
 | POST | `/library/scan` | `{ force?, roots? }` | The "Sync" button. `202`; repeated clicks join the queued scan |
-| GET | `/library/status` | | Counts, queue sizes, scan state, last scan report |
+| GET | `/library/status` | | Counts, queue sizes, scan state, last scan report, `publicUrls` (from `PUBLIC_URLS`, defaults for the pairing QR) |
 | GET | `/settings` | | `{ feedMode, feedWeights, editMode }` |
 | PATCH | `/settings` | partial of the above | |
 | GET | `/health` | | Public |

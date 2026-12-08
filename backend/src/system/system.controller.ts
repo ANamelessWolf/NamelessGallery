@@ -3,6 +3,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { z } from 'zod';
 import { Public } from '../auth/auth.guard.js';
+import { InjectConfig } from '../config/config.module.js';
+import type { AppConfig } from '../config/env.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { LibraryService } from '../library/library.service.js';
 import { JobsService } from '../queue/jobs.service.js';
@@ -29,6 +31,7 @@ export class SystemController {
     private readonly jobs: JobsService,
     private readonly library: LibraryService,
     private readonly settings: SettingsService,
+    @InjectConfig() private readonly config: AppConfig,
   ) {}
 
   @Public()
@@ -60,6 +63,7 @@ export class SystemController {
       mediaMode: this.library.writable ? 'rw' : 'ro',
       roots: Object.keys(this.library.roots),
       libraryRoot: this.library.libraryRoot,
+      publicUrls: this.config.publicUrls,
       counts: { total, missing, pendingThumbs, thumbErrors, tooDeep },
       scan,
       queues,

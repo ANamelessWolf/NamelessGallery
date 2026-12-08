@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import QRCode from 'qrcode';
 import { ApiService } from '../core/api.service';
@@ -9,6 +9,20 @@ import { Device, LibraryStatus, UserSettings } from '../core/models';
 /** Payload of the QR code the Android app scans: server URL + device token. */
 export function pairingUri(server: string, token: string): string {
   return `namelessgallery://pair?server=${encodeURIComponent(server)}&token=${encodeURIComponent(token)}`;
+}
+
+const LOOPBACK = /^(localhost|127(\.\d+){3}|\[::1\])$/i;
+
+/**
+ * Server URL for the pairing QR: the page's own origin, unless it was opened
+ * through localhost (useless on a phone); then the first configured PUBLIC_URLS.
+ */
+export function defaultServerUrl(origin: string, publicUrls: readonly string[]): string {
+  return isLoopback(origin) && publicUrls.length ? publicUrls[0] : origin;
+}
+
+export function isLoopback(origin: string): boolean {
+  return LOOPBACK.test(new URL(origin).hostname);
 }
 
 @Component({
@@ -27,13 +41,19 @@ export class Settings {
   readonly status = signal<LibraryStatus | null>(null);
   readonly qr = signal<{ dataUrl: string; uri: string; server: string; token: string; name: string } | null>(null);
   readonly saved = signal(false);
+  readonly serverUrl = signal(location.origin);
+  /** Suggestions for the server URL field: the configured URLs plus this page's origin. */
+  readonly openedOnLoopback = isLoopback(location.origin);
+  readonly serverUrls = computed(() => [...new Set([...(this.status()?.publicUrls ?? []), location.origin])]);
   newDeviceName = 'Android';
-  serverUrl = location.origin;
 
   constructor() {
     this.api.settings().subscribe((s) => this.settings.set(s));
     this.loadDevices();
-    this.api.status().subscribe((s) => this.status.set(s));
+    this.api.status().subscribe((s) => {
+      this.status.set(s);
+      this.serverUrl.set(defaultServerUrl(location.origin, s.publicUrls ?? []));
+    });
   }
 
   loadDevices(): void {
@@ -62,7 +82,7 @@ export class Settings {
 
   addDevice(): void {
     this.api.createDevice(this.newDeviceName).subscribe(async ({ token, device }) => {
-      const server = this.serverUrl.replace(/\/+$/, '');
+      const server = this.serverUrl().trim().replace(/\/+$/, '');
       const uri = pairingUri(server, token);
       const dataUrl = await QRCode.toDataURL(uri, { margin: 1, width: 280 });
       this.qr.set({ dataUrl, uri, server, token, name: device.name });

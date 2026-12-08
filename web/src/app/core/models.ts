@@ -117,6 +117,8 @@ export interface LibraryStatus {
   mediaMode: 'ro' | 'rw';
   roots: string[];
   libraryRoot: string;
+  /** PUBLIC_URLS from the server's .env: how phones reach it. */
+  publicUrls?: string[];
   counts: { total: number; missing: number; pendingThumbs: number; thumbErrors: number; tooDeep: number };
   scan: { state: string; progress: unknown } | null;
   queues: Record<string, Record<string, number>>;
