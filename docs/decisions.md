@@ -25,3 +25,5 @@
 - **Empty folders:** folders a move leaves empty are removed (never the root, inbox folders or the unsorted folder).
 - **Auto-import:** per source, off by default; runs after each scan only with `MEDIA_MODE=rw` and only when no other operation is pending.
 
+- **People and Google contacts:** contacts come from the Android phone (which syncs them with Google), not from the Google People API, so the server needs no Google Cloud project or stored Google token. A person without a contact is just a name.
+- **Contact renamed in Google:** only flagged (`renamed`); the new name is written into the photos only when the user confirms the rename (preview + undo).
