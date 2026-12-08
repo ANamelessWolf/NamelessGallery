@@ -5,7 +5,7 @@ Flutter app for phones and tablets. It talks to the NamelessGallery API on the l
 ## Features
 
 - Feed, category profiles, combinable search (text, category, tags, people, dates, type, favorites).
-- Full-screen viewer with pinch zoom, video playback (HEVC is served as H.264 by the server) and an info sheet (with the file's Windows path, copyable).
+- Full-screen viewer with pinch and double-tap zoom (the original file replaces the 1600 px preview past 1.5x for JPEG/PNG/WebP), quick vertical swipes to close or open the info, video playback (HEVC is served as H.264 by the server) and an info sheet (with the file's Windows path, copyable).
 - **Edit details** (pencil icon in the viewer): add / remove tags, change category and subcategory (moves the file). Shows the server's preview before applying.
 - **Crop / resize** (crop icon, photos only): aspect presets, drag the corners, resize by width, height, long side or percent keeping the ratio. Saves a new `name_edit.jpg`; the original is never changed.
 - Writes need `MEDIA_MODE=rw` on the server; in read-only mode the preview still works. Undo is in the web app (Organize → History).

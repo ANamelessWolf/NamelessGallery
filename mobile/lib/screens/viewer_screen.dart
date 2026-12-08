@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -33,10 +36,49 @@ class _ViewerScreenState extends State<ViewerScreen> {
   late int _index = widget.args.index;
   bool _chrome = true;
 
+  /// While a photo is zoomed, one finger pans it instead of changing page.
+  bool _zoomed = false;
+
+  // Quick one-finger vertical swipe (raw pointers, so it never competes with pinch zoom).
+  final Set<int> _pointers = {};
+  bool _multiTouch = false;
+  Offset? _swipeStart;
+  DateTime? _swipeStartAt;
+
+  void _onPointerDown(PointerDownEvent e) {
+    _pointers.add(e.pointer);
+    if (_pointers.length == 1) {
+      _multiTouch = false;
+      _swipeStart = e.position;
+      _swipeStartAt = DateTime.now();
+    } else {
+      _multiTouch = true;
+    }
+  }
+
+  void _onPointerUp(PointerEvent e, MediaItem m) {
+    _pointers.remove(e.pointer);
+    if (e is! PointerUpEvent || _pointers.isNotEmpty || _multiTouch || _zoomed) return;
+    final start = _swipeStart;
+    final at = _swipeStartAt;
+    if (start == null || at == null) return;
+    final d = e.position - start;
+    final fast = DateTime.now().difference(at) < const Duration(milliseconds: 400);
+    if (!fast || d.dy.abs() < 100 || d.dx.abs() > d.dy.abs() / 2) return;
+    if (d.dy > 0) {
+      context.pop();
+    } else {
+      _showInfo(m);
+    }
+  }
+
   List<MediaItem> get _items => widget.args.items;
 
   Future<void> _onPage(int i) async {
-    setState(() => _index = i);
+    setState(() {
+      _index = i;
+      _zoomed = false;
+    });
     if (i >= _items.length - 3 && widget.args.loadMore != null) {
       await widget.args.loadMore!();
       if (mounted) setState(() {});
@@ -111,40 +153,144 @@ class _ViewerScreenState extends State<ViewerScreen> {
               ],
             )
           : null,
-      body: GestureDetector(
-        onTap: () => setState(() => _chrome = !_chrome),
-        onVerticalDragEnd: (d) {
-          if ((d.primaryVelocity ?? 0) > 600) context.pop();
-          if ((d.primaryVelocity ?? 0) < -600) _showInfo(m);
-        },
-        child: PageView.builder(
-          controller: _pages,
-          itemCount: _items.length,
-          onPageChanged: _onPage,
-          itemBuilder: (context, i) {
-            final item = _items[i];
-            return item.isVideo ? _VideoPage(media: item, active: i == _index) : _PhotoPage(media: item);
-          },
+      body: Listener(
+        onPointerDown: _onPointerDown,
+        onPointerUp: (e) => _onPointerUp(e, m),
+        onPointerCancel: (e) => _onPointerUp(e, m),
+        child: GestureDetector(
+          onTap: () => setState(() => _chrome = !_chrome),
+          child: PageView.builder(
+            controller: _pages,
+            physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
+            itemCount: _items.length,
+            onPageChanged: _onPage,
+            itemBuilder: (context, i) {
+              final item = _items[i];
+              return item.isVideo
+                  ? _VideoPage(media: item, active: i == _index)
+                  : _PhotoPage(
+                      key: ValueKey(item.id),
+                      media: item,
+                      onZoomChanged: (z) {
+                        if (i == _index && z != _zoomed) setState(() => _zoomed = z);
+                      },
+                    );
+            },
+          ),
         ),
       ),
     );
   }
 }
 
-class _PhotoPage extends StatelessWidget {
-  const _PhotoPage({required this.media});
+/// Formats Flutter decodes everywhere; others (HEIC, DNG…) stay on the 1600 px preview.
+const _decodableOriginals = {'jpg', 'jpeg', 'jpe', 'png', 'webp', 'gif', 'bmp'};
+
+/// Zoomable photo: pinch, double tap to zoom in / out, pan while zoomed.
+/// Past 1.5x the original file replaces the 1600 px preview (when Flutter
+/// can decode it), so details stay sharp.
+class _PhotoPage extends StatefulWidget {
+  const _PhotoPage({super.key, required this.media, required this.onZoomChanged});
   final MediaItem media;
+  final ValueChanged<bool> onZoomChanged;
+
+  @override
+  State<_PhotoPage> createState() => _PhotoPageState();
+}
+
+class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMixin {
+  static const _doubleTapScale = 3.0;
+
+  final _transform = TransformationController();
+  late final AnimationController _animation = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  )..addListener(() => _transform.value = _tween?.evaluate(CurvedAnimation(parent: _animation, curve: Curves.easeOut)) ?? _transform.value);
+  Matrix4Tween? _tween;
+  Offset _doubleTapAt = Offset.zero;
+  bool _zoomed = false;
+  bool _original = false;
+
+  bool get _canLoadOriginal {
+    final name = widget.media.name.toLowerCase();
+    final ext = name.contains('.') ? name.substring(name.lastIndexOf('.') + 1) : '';
+    return _decodableOriginals.contains(ext) && widget.media.sizeBytes < 40 * 1024 * 1024;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _transform.addListener(_onTransform);
+  }
+
+  @override
+  void dispose() {
+    _transform.dispose();
+    _animation.dispose();
+    super.dispose();
+  }
+
+  void _onTransform() {
+    final scale = _transform.value.getMaxScaleOnAxis();
+    final zoomed = scale > 1.01;
+    if (zoomed != _zoomed) {
+      _zoomed = zoomed;
+      widget.onZoomChanged(zoomed);
+    }
+    if (!_original && scale > 1.5 && _canLoadOriginal) setState(() => _original = true);
+  }
+
+  void _onDoubleTap() {
+    final Matrix4 end;
+    if (_zoomed) {
+      end = Matrix4.identity();
+    } else {
+      final p = _doubleTapAt;
+      end = Matrix4.identity()
+        ..translateByDouble(-p.dx * (_doubleTapScale - 1), -p.dy * (_doubleTapScale - 1), 0, 1)
+        ..scaleByDouble(_doubleTapScale, _doubleTapScale, 1, 1);
+    }
+    _tween = Matrix4Tween(begin: _transform.value, end: end);
+    _animation.forward(from: 0);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return InteractiveViewer(
-      maxScale: 5,
-      child: Center(
-        child: Hero(
-          tag: 'media-${media.id}',
-          child: AspectRatio(
-            aspectRatio: media.aspectRatio,
-            child: MediaThumb(media: media, size: ThumbSize.large, fit: BoxFit.contain, showBadges: false),
+    final media = widget.media;
+    final session = context.read<Session>();
+    final w = media.width;
+    return GestureDetector(
+      onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
+      onDoubleTap: _onDoubleTap,
+      child: InteractiveViewer(
+        transformationController: _transform,
+        maxScale: 8,
+        child: Center(
+          child: Hero(
+            tag: 'media-${media.id}',
+            child: AspectRatio(
+              aspectRatio: media.aspectRatio,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  MediaThumb(media: media, size: ThumbSize.large, fit: BoxFit.contain, showBadges: false),
+                  if (_original)
+                    Image(
+                      image: ResizeImage.resizeIfNeeded(
+                        w == null ? null : math.min(w, 4096),
+                        null,
+                        CachedNetworkImageProvider(session.resolve(media.fileUrl), headers: session.authHeaders),
+                      ),
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      // Keeps the preview visible until the original is decoded.
+                      frameBuilder: (context, child, frame, sync) =>
+                          frame == null && !sync ? const SizedBox.shrink() : child,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
