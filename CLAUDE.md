@@ -50,6 +50,8 @@ cd mobile && flutter analyze && flutter test
 npm run mobile:apk   # from the root: release APK -> mobile/build/app/outputs/flutter-apk/app-release.apk
 # full stack
 docker compose --profile app up -d --build
+npm run build        # from the root: rebuild with cache, recreate only what changed (mongo/redis untouched)
+npm run build:api    # same, API + web only: the worker keeps scanning
 npm run clean:build   # from the root: down, rebuild images without cache, recreate containers (volumes are kept)
 ```
 
