@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/api_client.dart';
 import '../core/models.dart';
 import '../core/organize.dart';
+import '../widgets/person_picker.dart';
 import '../widgets/plan_flow.dart';
 
 /// Edits the tags and the category / subcategory (folder) of one file.
@@ -18,6 +19,7 @@ class EditDetailsScreen extends StatefulWidget {
 
 class _EditDetailsScreenState extends State<EditDetailsScreen> {
   late final List<String> _tags = [...widget.media.tags];
+  late final List<String> _people = [...widget.media.people];
   late final _category = TextEditingController(text: widget.media.category ?? '');
   late final _subcategory = TextEditingController(text: widget.media.subcategory ?? '');
   final _categoryFocus = FocusNode();
@@ -82,6 +84,17 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     _tagInput?.clear();
   }
 
+  Future<void> _addPerson() async {
+    final name = await pickPerson(context, exclude: _people.toSet());
+    if (name == null || !mounted) return;
+    if (_people.any((p) => p.toLowerCase() == name.toLowerCase())) return;
+    setState(() {
+      _people.add(name);
+      // A name is either a person or a topic tag, never both.
+      _tags.removeWhere((t) => t.toLowerCase() == name.toLowerCase());
+    });
+  }
+
   String? get _categoryError => folderNameProblem(_category.text);
   String? get _subcategoryError {
     if (_category.text.trim().isEmpty && _subcategory.text.trim().isNotEmpty) return 'A subcategory needs a category';
@@ -91,6 +104,8 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
   Map<String, dynamic>? get _changes => buildChanges(
     beforeTags: widget.media.tags,
     afterTags: _tags,
+    beforePeople: widget.media.people,
+    afterPeople: _people,
     beforeCategory: widget.media.category,
     beforeSubcategory: widget.media.subcategory,
     category: _category.text,
@@ -175,6 +190,26 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
                 style: TextStyle(color: muted, fontSize: 12),
               ),
             ),
+          const SizedBox(height: 24),
+          Text('People', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final p in _people)
+                InputChip(
+                  avatar: const Icon(Icons.person_outline, size: 16),
+                  label: Text(p),
+                  onDeleted: () => setState(() => _people.remove(p)),
+                ),
+              ActionChip(
+                avatar: const Icon(Icons.person_add_alt, size: 16),
+                label: const Text('Add person'),
+                onPressed: _addPerson,
+              ),
+            ],
+          ),
           const SizedBox(height: 24),
           Text('Folder', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),

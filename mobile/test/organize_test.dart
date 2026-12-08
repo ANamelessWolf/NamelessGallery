@@ -38,6 +38,23 @@ void main() {
       });
     });
 
+    test('adds and removes people', () {
+      final c = buildChanges(
+        beforeTags: const [],
+        afterTags: const [],
+        beforePeople: const ['Ana', 'Beto'],
+        afterPeople: const ['ana', 'Carla'],
+        beforeCategory: null,
+        beforeSubcategory: null,
+        category: '',
+        subcategory: '',
+      );
+      expect(c, {
+        'addPeople': ['Carla'],
+        'removePeople': ['Beto'],
+      });
+    });
+
     test('an empty category means the unsorted folder and drops the subcategory', () {
       expect(changes(category: '', subcategory: 'Travels'), {
         'placement': {'category': null, 'subcategory': null},

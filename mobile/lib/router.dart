@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'core/session.dart';
 import 'screens/feed_screen.dart';
 import 'screens/map_screen.dart';
+import 'screens/people_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/profiles_screen.dart';
 import 'screens/search_screen.dart';
@@ -54,6 +55,7 @@ GoRouter buildRouter(Session session) => GoRouter(
       path: '/p/:name',
       builder: (_, state) => ProfileScreen(name: state.pathParameters['name']!),
     ),
+    GoRoute(path: '/people', builder: (_, _) => const PeopleScreen()),
     GoRoute(
       path: '/viewer',
       builder: (_, state) => ViewerScreen(args: state.extra! as ViewerArgs),

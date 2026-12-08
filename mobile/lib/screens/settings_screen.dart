@@ -23,6 +23,13 @@ class SettingsScreen extends StatelessWidget {
             subtitle: Text(session.server ?? '—'),
           ),
           ListTile(
+            leading: const Icon(Icons.people_outline),
+            title: const Text('People'),
+            subtitle: const Text('Catalog of people, linked to your Google contacts'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push('/people'),
+          ),
+          ListTile(
             leading: const Icon(Icons.sync),
             title: const Text('Sync library'),
             subtitle: const Text('Ask the server to scan the folders for changes'),

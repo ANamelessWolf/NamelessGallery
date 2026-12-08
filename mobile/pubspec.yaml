@@ -43,6 +43,7 @@ dependencies:
   shared_preferences: 2.5.6
   intl: 0.20.3
   flutter_cache_manager: 
+  flutter_contacts: 2.6.4
 
 dev_dependencies:
   flutter_test:

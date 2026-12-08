@@ -9,6 +9,8 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(ApiModule);
   app.setGlobalPrefix('api');
   app.useGlobalPipes(new StandardSchemaValidationPipe());
+  // Contact sync sends the whole address book in one request.
+  app.useBodyParser('json', { limit: '5mb' });
   app.disable('x-powered-by');
   app.enableShutdownHooks();
   await app.listen(config.port, '0.0.0.0');

@@ -124,8 +124,9 @@ export class TagsService {
   /** Saves the tag record (the files are handled by the operation). */
   async saveTag(oldKey: string, next: Tag): Promise<void> {
     if (next.key !== oldKey) {
-      await this.tags.deleteOne({ key: oldKey });
-      await this.tags.updateOne({ key: next.key }, { $set: { name: next.name, kind: next.kind } }, { upsert: true });
+      const old = await this.tags.findOneAndDelete({ key: oldKey }).lean();
+      const contactId = next.kind === 'person' ? (old?.contactId ?? null) : null;
+      await this.tags.updateOne({ key: next.key }, { $set: { name: next.name, kind: next.kind, contactId } }, { upsert: true });
     } else {
       await this.tags.updateOne({ key: oldKey }, { $set: { name: next.name, kind: next.kind } });
     }

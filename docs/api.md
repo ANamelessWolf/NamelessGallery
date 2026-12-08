@@ -63,3 +63,17 @@ Every write is a **preview unless `dryRun=false`** is sent. Previews work with `
 | POST | `/media/:id/edit?dryRun=` | `{ crop?: { x, y, width, height }, resize?: { percent } \| { longSide } \| { width } \| { height } }` | Photo editor. Crop values are fractions (0–1) of the displayed (oriented) photo. Creates `name_edit.jpg` next to the original. `200 { operationId, plan }` |
 
 Plan: `{ kind, summary, writable, counts { total, moves, metadata, skipped }, warnings[], items[] }`; each item has `mediaId, name, from {root,path}, to {root,path} | null, metadata { before, after } | null, skipped, warnings[]`. `operationId` is `null` for previews and when nothing would change.
+
+## People
+
+People are person tags (`PersonInImage`). Each one can be linked to a phone contact: the Android app sends the phone's contacts, which Android keeps in sync with Google. Only the index changes here; renaming a person in the photos is `PATCH /tags/:key` (preview, operation, undo).
+
+| Method | Path | Body / query | Notes |
+| --- | --- | --- | --- |
+| GET | `/people` | | Every person, also with 0 photos: `{ key, name, count, contact { id, name, avatarHash } \| null, contactMissing, renamed }`. `renamed` = the contact now has another name |
+| POST | `/people` | `{ name, contactId? }` | Adds a person to the catalog (no file changes). `409` if the name is a topic tag |
+| PATCH | `/people/:key` | `{ contactId \| null }` | Links / unlinks a contact. `409` if the contact is linked to someone else |
+| GET | `/contacts` | | `{ id, name, avatarHash, personKey }` |
+| PUT | `/contacts` | `{ contacts: [{ id, name }] }` | Replaces the list (missing ones are removed), then links people without a contact to the only contact with exactly the same name. `{ contacts, linked }` |
+| PUT | `/contacts/:id/avatar` | `{ data: base64 JPEG ≤ 256 KB }` | Photo of a linked contact. `{ avatarHash }` |
+| GET | `/contacts/:id/avatar` | `?v=avatarHash` | JPEG |

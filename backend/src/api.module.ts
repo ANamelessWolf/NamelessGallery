@@ -9,6 +9,7 @@ import { FeedModule } from './feed/feed.module.js';
 import { MapModule } from './map/map.module.js';
 import { MediaModule } from './media/media.module.js';
 import { OrganizeModule } from './organize/organize.module.js';
+import { PeopleModule } from './people/people.module.js';
 import { SystemModule } from './system/system.module.js';
 
 /** Serves the Angular build (same port as the API) when it is present. */
@@ -25,6 +26,6 @@ function webModule(): DynamicModule[] {
 }
 
 @Module({
-  imports: [CoreModule, AuthModule, MediaModule, FeedModule, CategoriesModule, MapModule, OrganizeModule, SystemModule, ...webModule()],
+  imports: [CoreModule, AuthModule, MediaModule, FeedModule, CategoriesModule, MapModule, OrganizeModule, PeopleModule, SystemModule, ...webModule()],
 })
 export class ApiModule {}

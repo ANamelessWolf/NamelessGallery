@@ -10,22 +10,31 @@ import 'dart:math' as math;
 List<String> splitList(String value) =>
     value.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
 
-/// Builds the `changes` of `PATCH /media/bulk` for one file: tags to add and
-/// remove (case-insensitive diff) and a new category / subcategory.
+/// Builds the `changes` of `PATCH /media/bulk` for one file: tags and people
+/// to add and remove (case-insensitive diff) and a new category / subcategory.
 /// Returns null when nothing changes.
 Map<String, dynamic>? buildChanges({
   required List<String> beforeTags,
   required List<String> afterTags,
+  List<String> beforePeople = const [],
+  List<String> afterPeople = const [],
   required String? beforeCategory,
   required String? beforeSubcategory,
   required String category,
   required String subcategory,
 }) {
   String key(String s) => s.toLowerCase();
-  final beforeKeys = beforeTags.map(key).toSet();
-  final afterKeys = afterTags.map(key).toSet();
-  final add = afterTags.where((t) => !beforeKeys.contains(key(t))).toList();
-  final remove = beforeTags.where((t) => !afterKeys.contains(key(t))).toList();
+  ({List<String> add, List<String> remove}) diff(List<String> before, List<String> after) {
+    final beforeKeys = before.map(key).toSet();
+    final afterKeys = after.map(key).toSet();
+    return (
+      add: after.where((t) => !beforeKeys.contains(key(t))).toList(),
+      remove: before.where((t) => !afterKeys.contains(key(t))).toList(),
+    );
+  }
+
+  final (:add, :remove) = diff(beforeTags, afterTags);
+  final people = diff(beforePeople, afterPeople);
 
   final cat = category.trim();
   final sub = cat.isEmpty ? '' : subcategory.trim();
@@ -34,6 +43,8 @@ Map<String, dynamic>? buildChanges({
   final changes = <String, dynamic>{
     if (add.isNotEmpty) 'addTags': add,
     if (remove.isNotEmpty) 'removeTags': remove,
+    if (people.add.isNotEmpty) 'addPeople': people.add,
+    if (people.remove.isNotEmpty) 'removePeople': people.remove,
     if (moved) 'placement': {'category': cat.isEmpty ? null : cat, 'subcategory': sub.isEmpty ? null : sub},
   };
   return changes.isEmpty ? null : changes;

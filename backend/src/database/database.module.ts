@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { APP_CONFIG } from '../config/config.module.js';
 import type { AppConfig } from '../config/env.js';
+import { Contact, ContactSchema } from './schemas/contact.schema.js';
 import { Device, DeviceSchema } from './schemas/device.schema.js';
 import { Media, MediaSchema } from './schemas/media.schema.js';
 import { Operation, OperationSchema } from './schemas/operation.schema.js';
@@ -16,6 +17,7 @@ const models = MongooseModule.forFeature([
   { name: Operation.name, schema: OperationSchema },
   { name: Setting.name, schema: SettingSchema },
   { name: Device.name, schema: DeviceSchema },
+  { name: Contact.name, schema: ContactSchema },
 ]);
 
 @Global()

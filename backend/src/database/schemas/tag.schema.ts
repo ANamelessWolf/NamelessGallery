@@ -10,6 +10,8 @@ export class Tag {
   @Prop({ required: true, unique: true }) key!: string;
   /** A person can never be the primary (folder) tag. */
   @Prop({ required: true, enum: ['topic', 'person'], default: 'topic' }) kind!: TagKind;
+  /** People only: the phone contact this person is linked to. */
+  @Prop({ type: String, default: null }) contactId?: string | null;
 }
 
 export type TagDocument = HydratedDocument<Tag>;

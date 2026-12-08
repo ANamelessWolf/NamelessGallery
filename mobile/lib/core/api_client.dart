@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import 'models.dart';
 import 'organize.dart';
+import 'people.dart';
 import 'session.dart';
 
 class ApiException implements Exception {
@@ -160,6 +161,49 @@ class ApiClient {
       await Future<void>.delayed(every);
     }
   }
+
+  Future<List<Person>> people() => _call(
+    () => _dio.get('/people'),
+    (d) => (d as List<dynamic>).map((e) => Person.fromJson(e as Map<String, dynamic>)).toList(),
+  );
+
+  /// Adds a person to the catalog (no photo changes), optionally linked to a contact.
+  Future<Person> createPerson(String name, {String? contactId}) => _call(
+    () => _dio.post('/people', data: {'name': name, 'contactId': ?contactId}),
+    (d) => Person.fromJson(d as Map<String, dynamic>),
+  );
+
+  Future<Person> linkPerson(String key, String? contactId) => _call(
+    () => _dio.patch('/people/${Uri.encodeComponent(key)}', data: {'contactId': contactId}),
+    (d) => Person.fromJson(d as Map<String, dynamic>),
+  );
+
+  /// Renames a tag or person in every photo (`PATCH /tags/:key`).
+  Future<PlanResult> renameTag(String key, String name, {required bool dryRun}) => _call(
+    () => _dio.patch('/tags/${Uri.encodeComponent(key)}', queryParameters: {'dryRun': '$dryRun'}, data: {'name': name}),
+    (d) => PlanResult.fromJson(d as Map<String, dynamic>),
+  );
+
+  Future<List<PhoneContact>> contacts() => _call(
+    () => _dio.get('/contacts'),
+    (d) => (d as List<dynamic>).map((e) => PhoneContact.fromJson(e as Map<String, dynamic>)).toList(),
+  );
+
+  Future<({int contacts, int linked})> syncContacts(List<({String id, String name})> contacts) => _call(
+    () => _dio.put('/contacts', data: {
+      'contacts': [for (final c in contacts) {'id': c.id, 'name': c.name}],
+    }),
+    (d) => (contacts: ((d as Map)['contacts'] as num).toInt(), linked: (d['linked'] as num).toInt()),
+  );
+
+  Future<String> uploadAvatar(String contactId, String base64Jpeg) => _call(
+    () => _dio.put('/contacts/${Uri.encodeComponent(contactId)}/avatar', data: {'data': base64Jpeg}),
+    (d) => (d as Map)['avatarHash'] as String,
+  );
+
+  /// Relative URL of a contact's photo (cache-busted by its hash).
+  static String avatarUrl(String contactId, String hash) =>
+      '/api/contacts/${Uri.encodeComponent(contactId)}/avatar?v=$hash';
 
   Future<void> sync() => _call(() => _dio.post('/library/scan', data: <String, dynamic>{}), (_) {});
 }
