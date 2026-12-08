@@ -1,0 +1,91 @@
+@if (media(); as m) {
+  <div class="overlay" role="dialog" aria-modal="true" [attr.aria-label]="m.name">
+    <div class="stage" (click)="close()">
+      @if (m.type === 'video') {
+        @if (m.playbackUrl) {
+          <!-- key the element by id so switching items reloads the source -->
+          @for (v of [m.id]; track v) {
+            <video [src]="m.playbackUrl" [poster]="m.thumbs.large" controls autoplay playsinline (click)="$event.stopPropagation()"></video>
+          }
+        } @else {
+          <div class="pending" (click)="$event.stopPropagation()">
+            <img [src]="m.thumbs.large" [alt]="m.name" />
+            <p>Preparing a browser-compatible copy of this video (HEVC)… <a [href]="m.fileUrl" target="_blank" rel="noopener">Open original</a></p>
+          </div>
+        }
+      } @else {
+        <img [src]="m.thumbs.large" [alt]="m.name" (click)="$event.stopPropagation()" />
+      }
+    </div>
+
+    <button type="button" class="icon close" (click)="close()" aria-label="Close">✕</button>
+    @if (hasPrev()) {
+      <button type="button" class="icon nav prev" (click)="prev()" aria-label="Previous">‹</button>
+    }
+    @if (hasNext()) {
+      <button type="button" class="icon nav next" [class.shifted]="showInfo()" (click)="next()" aria-label="Next">›</button>
+    }
+    <button type="button" class="icon info-toggle" (click)="showInfo.set(!showInfo())" aria-label="Toggle info">ⓘ</button>
+
+    @if (showInfo()) {
+      <aside class="info">
+        @if (m.category) {
+          <a class="profile" [routerLink]="['/p', m.category]" (click)="close()">
+            <strong>{{ m.category }}</strong>
+            @if (m.subcategory) {
+              <span> · {{ m.subcategory }}</span>
+            }
+          </a>
+        } @else {
+          <p class="muted">{{ m.inbox ? 'Not sorted yet' : 'Library root' }} ({{ m.root }})</p>
+        }
+        <p class="date">{{ m.takenAt | takenAt: m.takenAtOffset }}</p>
+        @if (m.placeName) {
+          <p>📍 {{ m.placeName }}</p>
+        }
+        @if (m.description) {
+          <p class="desc">{{ m.description }}</p>
+        }
+        @if (m.tags.length) {
+          <div class="chips">
+            @for (t of m.tags; track t; let first = $first) {
+              <a class="chip" [class.primary]="first && m.primaryTag" [routerLink]="['/search']" [queryParams]="{ tags: t }" (click)="close()">#{{ t }}</a>
+            }
+          </div>
+        }
+        @if (m.people.length) {
+          <div class="chips">
+            @for (p of m.people; track p) {
+              <a class="chip person" [routerLink]="['/search']" [queryParams]="{ person: p }" (click)="close()">👤 {{ p }}</a>
+            }
+          </div>
+        }
+        <dl>
+          <dt>File</dt>
+          <dd class="path">{{ m.root }}/{{ m.path }}</dd>
+          @if (m.width && m.height) {
+            <dt>Size</dt>
+            <dd>{{ m.width }} × {{ m.height }} · {{ m.sizeBytes | bytes }}</dd>
+          }
+          @if (m.durationSec) {
+            <dt>Duration</dt>
+            <dd>{{ m.durationSec | duration }}</dd>
+          }
+          @if (m.motionPhoto) {
+            <dt>Motion photo</dt>
+            <dd>Yes (the original keeps the video)</dd>
+          }
+          @if (m.duplicates) {
+            <dt>Duplicates</dt>
+            <dd>{{ m.duplicates }} other copy(ies) with the same content</dd>
+          }
+          @if (m.tooDeep) {
+            <dt>Warning</dt>
+            <dd>Folder is deeper than three levels</dd>
+          }
+        </dl>
+        <a class="original" [href]="m.fileUrl" target="_blank" rel="noopener">Open original</a>
+      </aside>
+    }
+  </div>
+}

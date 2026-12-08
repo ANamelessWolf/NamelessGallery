@@ -1,0 +1,68 @@
+import { ChangeDetectionStrategy, Component, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { ApiService } from '../core/api.service';
+import { Media, NO_SUBCATEGORY } from '../core/models';
+import { ViewerService } from '../core/viewer.service';
+import { BytesPipe, DurationPipe, TakenAtPipe } from './format';
+
+/** Full-screen viewer: photo (1600 px) or video, with an info panel. */
+@Component({
+  selector: 'app-viewer',
+  imports: [RouterLink, TakenAtPipe, BytesPipe, DurationPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './viewer.html',
+  styleUrl: './viewer.scss',
+})
+export class Viewer {
+  private readonly viewer = inject(ViewerService);
+  private readonly api = inject(ApiService);
+  readonly state = this.viewer.state;
+  readonly current = computed(() => {
+    const s = this.state();
+    return s ? s.items[s.index] : null;
+  });
+  readonly hasPrev = computed(() => (this.state()?.index ?? 0) > 0);
+  readonly hasNext = computed(() => {
+    const s = this.state();
+    return !!s && s.index < s.items.length - 1;
+  });
+  readonly showInfo = signal(true);
+  /** Fresh details (duplicates count, transcode state) for the current item. */
+  readonly details = signal<Media | null>(null);
+  readonly noSub = NO_SUBCATEGORY;
+
+  constructor() {
+    effect((onCleanup) => {
+      const m = this.current();
+      this.details.set(null);
+      if (!m) return;
+      const sub = this.api.mediaItem(m.id).subscribe((d) => this.details.set(d));
+      onCleanup(() => sub.unsubscribe());
+    });
+  }
+
+  readonly media = computed(() => this.details() ?? this.current());
+
+  close(): void {
+    this.viewer.close();
+  }
+
+  prev(): void {
+    this.viewer.go(-1);
+  }
+
+  next(): void {
+    this.viewer.go(1);
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onKey(event: KeyboardEvent): void {
+    if (!this.state()) return;
+    const target = event.target as HTMLElement | null;
+    if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+    if (event.key === 'Escape') this.close();
+    else if (event.key === 'ArrowLeft') this.prev();
+    else if (event.key === 'ArrowRight') this.next();
+    else if (event.key === 'i') this.showInfo.update((v) => !v);
+  }
+}

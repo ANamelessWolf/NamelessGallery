@@ -1,0 +1,39 @@
+import { formatBytes, formatDuration, formatTakenAt } from './format';
+import { toParams } from '../core/api.service';
+import { pairingUri } from '../pages/settings';
+
+describe('format helpers', () => {
+  it('formats durations', () => {
+    expect(formatDuration(3)).toBe('0:03');
+    expect(formatDuration(62)).toBe('1:02');
+    expect(formatDuration(3723)).toBe('1:02:03');
+    expect(formatDuration(null)).toBe('');
+  });
+
+  it('formats sizes', () => {
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(1536)).toBe('1.5 KB');
+    expect(formatBytes(3 * 1024 * 1024)).toBe('3.0 MB');
+  });
+
+  it('shows the capture time in its own offset', () => {
+    const text = formatTakenAt('2025-11-02T20:15:01.000Z', '-06:00');
+    expect(text).toContain('2025');
+    expect(text).toMatch(/2:15|14:15/);
+  });
+});
+
+describe('toParams', () => {
+  it('skips empty values and joins arrays', () => {
+    const p = toParams({ a: 'x', b: '', c: null, d: ['t1', 't2'], e: [], f: 0 });
+    expect(p.toString()).toBe('a=x&d=t1,t2&f=0');
+  });
+});
+
+describe('pairingUri', () => {
+  it('encodes server and token', () => {
+    expect(pairingUri('http://192.168.1.5:3000', 'a b')).toBe(
+      'namelessgallery://pair?server=http%3A%2F%2F192.168.1.5%3A3000&token=a%20b',
+    );
+  });
+});

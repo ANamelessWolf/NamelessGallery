@@ -1,0 +1,112 @@
+<h1>Settings</h1>
+<div class="cols">
+  <section class="card">
+    <h2>Feed</h2>
+    @if (settings(); as s) {
+      <label>
+        Order
+        <select [ngModel]="s.feedMode" (ngModelChange)="patch({ feedMode: $event })">
+          <option value="mixed">Mixed (random, weighted to recent)</option>
+          <option value="chronological">Chronological (newest first)</option>
+        </select>
+      </label>
+      @if (s.feedMode === 'mixed') {
+        <div class="weights">
+          <label>Last 3 months <input type="number" min="0" max="100" [ngModel]="s.feedWeights.recent" (ngModelChange)="setWeight('recent', $event)" /></label>
+          <label>Rest of the year <input type="number" min="0" max="100" [ngModel]="s.feedWeights.year" (ngModelChange)="setWeight('year', $event)" /></label>
+          <label>Older <input type="number" min="0" max="100" [ngModel]="s.feedWeights.older" (ngModelChange)="setWeight('older', $event)" /></label>
+        </div>
+      }
+      <button class="btn primary" type="button" (click)="save()">{{ saved() ? 'Saved' : 'Save' }}</button>
+    }
+  </section>
+
+  <section class="card">
+    <h2>Devices</h2>
+    <p class="muted small">Pair the Android app: create a device and scan the QR code from the app's setup screen.</p>
+    <div class="row">
+      <label>Device name <input [(ngModel)]="newDeviceName" /></label>
+      <label>Server URL (as seen from the phone) <input [(ngModel)]="serverUrl" /></label>
+    </div>
+    <button class="btn primary" type="button" (click)="addDevice()">Create device and show QR</button>
+    @if (qr(); as q) {
+      <div class="qr">
+        <img [src]="q.dataUrl" alt="Pairing QR code" />
+        <div class="small">
+          <p><strong>{{ q.name }}</strong> — scan it now; the token is shown only once.</p>
+          <p>Manual setup: server <code>{{ q.server }}</code></p>
+          <p>Token <code class="token">{{ q.token }}</code></p>
+          <button class="btn" type="button" (click)="qr.set(null)">Done</button>
+        </div>
+      </div>
+    }
+    <ul class="devices">
+      @for (d of devices(); track d.id) {
+        <li>
+          <span>
+            <strong>{{ d.name }}</strong>
+            @if (d.id === auth.device()?.id) {
+              <span class="tag">this browser</span>
+            }
+            <br />
+            <small class="muted">paired {{ d.createdAt | date: 'mediumDate' }} · last seen {{ d.lastSeenAt | date: 'short' }}</small>
+          </span>
+          <button class="btn danger" type="button" (click)="revoke(d)">Revoke</button>
+        </li>
+      }
+    </ul>
+    <button class="btn" type="button" (click)="logout()">Unpair this browser</button>
+  </section>
+
+  <section class="card wide">
+    <h2>Library</h2>
+    @if (status(); as st) {
+      <p>
+        Mode: <strong>{{ st.mediaMode === 'rw' ? 'read-write' : 'read-only' }}</strong> · roots: {{ st.roots.join(', ') }} ·
+        {{ st.counts.total }} items · {{ st.counts.missing }} missing · {{ st.counts.pendingThumbs }} thumbnails pending ·
+        {{ st.counts.thumbErrors }} thumbnail errors
+      </p>
+      <div class="row">
+        <button class="btn" type="button" (click)="rescan(false)">Sync now</button>
+        <button class="btn" type="button" (click)="rescan(true)" title="Re-read metadata of every file">Full rescan</button>
+      </div>
+      @if (st.lastScan; as r) {
+        <h3>Last scan</h3>
+        <p class="small muted">{{ r.finishedAt | date: 'medium' }} — {{ r.counts['seen'] }} seen, {{ r.counts['added'] }} added, {{ r.counts['updated'] }} updated, {{ r.counts['moved'] }} moved, {{ r.counts['missing'] }} missing, {{ r.counts['errors'] }} errors, {{ r.duplicates }} duplicated contents</p>
+        @if (r.tooDeepFolders.length) {
+          <h4>Folders deeper than three levels (not flattened automatically)</h4>
+          <ul class="paths">
+            @for (f of r.tooDeepFolders; track f) {
+              <li>{{ f }}</li>
+            }
+          </ul>
+        }
+        @if (r.personFolders.length) {
+          <h4>Third-level folders named like a person</h4>
+          <p class="small muted">A person can't be the primary tag. Consider moving these files up one level and keeping the person tag.</p>
+          <ul class="paths">
+            @for (f of r.personFolders; track f) {
+              <li>{{ f }}</li>
+            }
+          </ul>
+        }
+        @if (r.invalidFolderNames.length) {
+          <h4>Invalid folder names</h4>
+          <ul class="paths">
+            @for (f of r.invalidFolderNames; track f) {
+              <li>{{ f }}</li>
+            }
+          </ul>
+        }
+        @if (r.errors.length) {
+          <h4>Errors</h4>
+          <ul class="paths">
+            @for (e of r.errors; track e.path) {
+              <li>{{ e.path }} — <span class="error">{{ e.error }}</span></li>
+            }
+          </ul>
+        }
+      }
+    }
+  </section>
+</div>

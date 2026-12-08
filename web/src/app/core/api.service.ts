@@ -1,0 +1,85 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import {
+  CategoryProfile,
+  CategorySummary,
+  Device,
+  FeedPage,
+  LibraryStatus,
+  Media,
+  MediaFilters,
+  NameCount,
+  Page,
+  UserSettings,
+} from './models';
+
+export function toParams(values: Record<string, unknown>): HttpParams {
+  let params = new HttpParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value == null || value === '') continue;
+    if (Array.isArray(value)) {
+      if (value.length) params = params.set(key, value.join(','));
+    } else {
+      params = params.set(key, String(value));
+    }
+  }
+  return params;
+}
+
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly http = inject(HttpClient);
+
+  feed(seed: string | null, cursor: string | null, limit = 24): Observable<FeedPage> {
+    return this.http.get<FeedPage>('/api/feed', { params: toParams({ seed, cursor, limit }) });
+  }
+
+  categories(): Observable<CategorySummary[]> {
+    return this.http.get<CategorySummary[]>('/api/categories');
+  }
+
+  category(name: string): Observable<CategoryProfile> {
+    return this.http.get<CategoryProfile>(`/api/categories/${encodeURIComponent(name)}`);
+  }
+
+  media(filters: MediaFilters, cursor: string | null, limit = 60): Observable<Page<Media>> {
+    return this.http.get<Page<Media>>('/api/media', { params: toParams({ ...filters, cursor, limit }) });
+  }
+
+  mediaItem(id: string): Observable<Media> {
+    return this.http.get<Media>(`/api/media/${id}`);
+  }
+
+  tags(): Observable<{ topics: NameCount[]; people: NameCount[] }> {
+    return this.http.get<{ topics: NameCount[]; people: NameCount[] }>('/api/media/tags');
+  }
+
+  status(): Observable<LibraryStatus> {
+    return this.http.get<LibraryStatus>('/api/library/status');
+  }
+
+  sync(force = false): Observable<{ jobId: string; alreadyQueued: boolean }> {
+    return this.http.post<{ jobId: string; alreadyQueued: boolean }>('/api/library/scan', { force });
+  }
+
+  settings(): Observable<UserSettings> {
+    return this.http.get<UserSettings>('/api/settings');
+  }
+
+  updateSettings(patch: Partial<UserSettings>): Observable<UserSettings> {
+    return this.http.patch<UserSettings>('/api/settings', patch);
+  }
+
+  devices(): Observable<Device[]> {
+    return this.http.get<Device[]>('/api/auth/devices');
+  }
+
+  createDevice(name: string): Observable<{ token: string; device: { id: string; name: string } }> {
+    return this.http.post<{ token: string; device: { id: string; name: string } }>('/api/auth/devices', { name });
+  }
+
+  revokeDevice(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/auth/devices/${id}`);
+  }
+}

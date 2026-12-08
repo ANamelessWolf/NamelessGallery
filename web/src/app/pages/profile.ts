@@ -1,0 +1,157 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { catchError, of, switchMap } from 'rxjs';
+import { ApiService } from '../core/api.service';
+import { Media, NO_SUBCATEGORY } from '../core/models';
+import { PagedList } from '../core/paged-list';
+import { ViewerService } from '../core/viewer.service';
+import { InfiniteScroll } from '../shared/infinite-scroll';
+import { MediaGrid } from '../shared/media-grid';
+import { Thumb } from '../shared/thumb';
+
+/** A category as an Instagram-like profile: highlights (subcategories), tag filters and a grid. */
+@Component({
+  selector: 'app-profile',
+  imports: [RouterLink, Thumb, MediaGrid, InfiniteScroll],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @if (profile(); as p) {
+      <header class="head">
+        <div class="avatar">
+          @if (p.category.cover) {
+            <app-thumb [media]="p.category.cover" size="small" />
+          }
+        </div>
+        <div>
+          <h1>{{ p.category.name }}</h1>
+          <p class="stats">
+            <span><strong>{{ p.category.photos }}</strong> photos</span>
+            <span><strong>{{ p.category.videos }}</strong> videos</span>
+            <span><strong>{{ p.category.subcategories }}</strong> highlights</span>
+          </p>
+        </div>
+      </header>
+
+      <div class="highlights">
+        <a class="hl" [routerLink]="[]" [queryParams]="{ sub: null }" queryParamsHandling="merge" [class.active]="!sub()">
+          <div class="ring all">All</div>
+          <span>All</span>
+        </a>
+        @for (s of p.subcategories; track s.name ?? '') {
+          <a class="hl" [routerLink]="[]" [queryParams]="{ sub: s.name ?? noSub }" queryParamsHandling="merge" [class.active]="sub() === (s.name ?? noSub)">
+            <div class="ring">
+              @if (s.cover) {
+                <app-thumb [media]="s.cover" size="small" />
+              }
+            </div>
+            <span>{{ s.name ?? 'No subcategory' }}</span>
+            <small class="muted">{{ s.count }}</small>
+          </a>
+        }
+      </div>
+
+      @if (p.tags.length || p.people.length) {
+        <div class="chips">
+          @for (t of p.tags; track t.name) {
+            <button type="button" class="chip" [class.active]="activeTags().includes(t.name)" (click)="toggleTag(t.name)">
+              #{{ t.name }} <small class="muted">{{ t.count }}</small>
+            </button>
+          }
+          @for (person of p.people; track person.name) {
+            <button type="button" class="chip person" [class.active]="activePerson() === person.name" (click)="togglePerson(person.name)">
+              {{ person.name }} <small class="muted">{{ person.count }}</small>
+            </button>
+          }
+        </div>
+      }
+
+      <app-media-grid [items]="list.items()" (open)="open($event)" />
+      @if (list.loading()) {
+        <p class="loading">Loading…</p>
+      } @else if (!list.items().length) {
+        <p class="empty">No items match these filters.</p>
+      }
+      <div class="sentinel" appInfiniteScroll (reached)="list.loadMore()"></div>
+    } @else if (notFound()) {
+      <p class="empty">This profile does not exist.</p>
+    } @else {
+      <p class="loading">Loading…</p>
+    }
+  `,
+  styleUrl: './profile.scss',
+})
+export class Profile {
+  private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
+  private readonly viewer = inject(ViewerService);
+
+  /** Route params bound with withComponentInputBinding(). */
+  readonly name = input.required<string>();
+  readonly sub = input<string | undefined>();
+  readonly tags = input<string | undefined>();
+  readonly person = input<string | undefined>();
+
+  readonly noSub = NO_SUBCATEGORY;
+  readonly notFound = signal(false);
+  readonly activeTags = computed(() => (this.tags() ?? '').split(',').filter(Boolean));
+  readonly activePerson = computed(() => this.person() ?? null);
+
+  readonly profile = toSignal(
+    toObservable(this.name).pipe(
+      switchMap((name) =>
+        this.api.category(name).pipe(
+          catchError(() => {
+            this.notFound.set(true);
+            return of(undefined);
+          }),
+        ),
+      ),
+    ),
+  );
+
+  readonly list = new PagedList<Media>((cursor) =>
+    this.api.media(
+      {
+        category: this.name(),
+        sub: this.sub(),
+        tags: this.activeTags(),
+        person: this.activePerson() ? [this.activePerson()!] : [],
+      },
+      cursor,
+    ),
+  );
+
+  constructor() {
+    effect(() => {
+      // Re-run when any filter changes.
+      this.name();
+      this.sub();
+      this.tags();
+      this.person();
+      untracked(() => {
+        this.list.reset();
+        this.list.loadMore();
+      });
+    });
+    effect(() => this.viewer.updateItems(this.list.items()));
+  }
+
+  toggleTag(tag: string): void {
+    const set = new Set(this.activeTags());
+    if (set.has(tag)) set.delete(tag);
+    else set.add(tag);
+    void this.router.navigate([], { queryParams: { tags: [...set].join(',') || null }, queryParamsHandling: 'merge' });
+  }
+
+  togglePerson(person: string): void {
+    void this.router.navigate([], {
+      queryParams: { person: this.activePerson() === person ? null : person },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  open(index: number): void {
+    this.viewer.open(this.list.items(), index, () => this.list.loadMore());
+  }
+}

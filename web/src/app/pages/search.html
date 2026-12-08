@@ -1,0 +1,91 @@
+<h1>Search</h1>
+<form (ngSubmit)="apply()">
+  <label class="wide">
+    Text (name, description, place, tags)
+    <input name="q" [(ngModel)]="form['q']" placeholder="e.g. mercado" />
+  </label>
+  <label>
+    Category
+    <select name="category" [(ngModel)]="form['category']">
+      <option value="">Any</option>
+      @for (c of categories(); track c.name) {
+        <option [value]="c.name">{{ c.name }}</option>
+      }
+    </select>
+  </label>
+  <label>
+    Subcategory
+    <input name="sub" [(ngModel)]="form['sub']" [disabled]="!form['category']" placeholder="Any" list="subs" />
+  </label>
+  <label>
+    Tags (all of)
+    <input name="tags" [(ngModel)]="form['tags']" placeholder="comida, mercado" list="tag-list" />
+  </label>
+  <label>
+    People (all of)
+    <input name="person" [(ngModel)]="form['person']" placeholder="Ana" list="people-list" />
+  </label>
+  <label>
+    From
+    <input type="date" name="from" [(ngModel)]="form['from']" />
+  </label>
+  <label>
+    To
+    <input type="date" name="to" [(ngModel)]="form['to']" />
+  </label>
+  <label>
+    Type
+    <select name="type" [(ngModel)]="form['type']">
+      <option value="">Photos and videos</option>
+      <option value="image">Photos</option>
+      <option value="video">Videos</option>
+    </select>
+  </label>
+  <label>
+    Favorites
+    <select name="favorite" [(ngModel)]="form['favorite']">
+      <option value="">All</option>
+      <option value="true">Only favorites</option>
+    </select>
+  </label>
+  <div class="row">
+    <button class="btn primary" type="submit">Search</button>
+    <button class="btn" type="button" (click)="clear()">Clear</button>
+  </div>
+  <datalist id="tag-list">
+    @for (t of allTags().topics; track t.name) {
+      <option [value]="t.name"></option>
+    }
+  </datalist>
+  <datalist id="people-list">
+    @for (p of allTags().people; track p.name) {
+      <option [value]="p.name"></option>
+    }
+  </datalist>
+  <datalist id="subs">
+    <option [value]="noSub">(No subcategory)</option>
+  </datalist>
+</form>
+
+@if (!hasFilters()) {
+  <p class="muted small">Popular tags</p>
+  <div class="chips">
+    @for (t of allTags().topics.slice(0, 40); track t.name) {
+      <button type="button" class="chip" (click)="addTag('tags', t.name)">#{{ t.name }} <small class="muted">{{ t.count }}</small></button>
+    }
+  </div>
+  <p class="muted small">People</p>
+  <div class="chips">
+    @for (p of allTags().people; track p.name) {
+      <button type="button" class="chip person" (click)="addTag('person', p.name)">{{ p.name }} <small class="muted">{{ p.count }}</small></button>
+    }
+  </div>
+} @else {
+  <app-media-grid [items]="list.items()" (open)="open($event)" />
+  @if (list.loading()) {
+    <p class="loading">Loading…</p>
+  } @else if (!list.items().length) {
+    <p class="empty">No results.</p>
+  }
+  <div class="sentinel" appInfiniteScroll (reached)="list.loadMore()"></div>
+}
