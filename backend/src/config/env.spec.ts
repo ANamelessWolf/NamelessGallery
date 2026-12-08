@@ -21,6 +21,12 @@ describe('loadConfig', () => {
     expect(config.publicUrls).toEqual(['http://192.168.1.10:3080', 'http://100.64.0.1:3080']);
   });
 
+  it('parses host paths and drops empty ones', () => {
+    const config = loadConfig({ ...base, MEDIA_HOST_PATHS: 'Main=C:\\Users\\me\\OneDrive\\Imágenes\\|Secondary=|Videos=D:\\Videos' });
+    expect(config.hostPaths).toEqual({ Main: 'C:\\Users\\me\\OneDrive\\Imágenes', Videos: 'D:\\Videos' });
+    expect(loadConfig(base).hostPaths).toEqual({});
+  });
+
   it('only accepts ro or rw', () => {
     expect(() => loadConfig({ ...base, MEDIA_MODE: 'write' })).toThrow();
   });

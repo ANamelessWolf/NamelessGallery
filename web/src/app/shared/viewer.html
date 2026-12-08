@@ -63,6 +63,13 @@
         <dl>
           <dt>File</dt>
           <dd class="path">{{ m.root }}/{{ m.path }}</dd>
+          @if (m.windowsPath) {
+            <dt>Windows Path</dt>
+            <dd class="path">
+              {{ m.windowsPath }}
+              <button type="button" class="copy" (click)="copy(m.windowsPath)">{{ copied() ? 'Copied' : 'Copy' }}</button>
+            </dd>
+          }
           @if (m.width && m.height) {
             <dt>Size</dt>
             <dd>{{ m.width }} × {{ m.height }} · {{ m.sizeBytes | bytes }}</dd>

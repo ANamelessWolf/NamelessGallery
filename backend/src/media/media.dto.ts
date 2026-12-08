@@ -82,6 +82,13 @@ export function toMediaDto(doc: MediaLike): MediaDto {
   };
 }
 
+/** Full path of a file on the host: "C:\Photos" + "Trips/a.jpg" -> "C:\Photos\Trips\a.jpg". */
+export function hostPath(hostRoot: string | undefined, relPath: string): string | null {
+  if (!hostRoot) return null;
+  const windows = /^[a-z]:|\\/i.test(hostRoot);
+  return windows ? `${hostRoot}\\${relPath.replaceAll('/', '\\')}` : `${hostRoot}/${relPath}`;
+}
+
 export interface Page<T> {
   items: T[];
   nextCursor: string | null;

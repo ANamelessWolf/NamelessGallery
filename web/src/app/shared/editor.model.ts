@@ -89,12 +89,19 @@ export function cropSize(rect: Rect, width: number, height: number): { width: nu
   return { width: Math.max(1, Math.round(rect.w * width)), height: Math.max(1, Math.round(rect.h * height)) };
 }
 
-export type ResizeMode = 'none' | 'percent' | 'longSide';
+export type ResizeMode = 'none' | 'percent' | 'longSide' | 'width' | 'height';
 
 /** Output size after resizing; never larger than the crop. */
 export function outputSize(width: number, height: number, mode: ResizeMode, value: number): { width: number; height: number } {
   if (mode === 'none' || !value) return { width, height };
-  const scale = mode === 'percent' ? value / 100 : value / Math.max(width, height);
+  const scale =
+    mode === 'percent'
+      ? value / 100
+      : mode === 'width'
+        ? value / width
+        : mode === 'height'
+          ? value / height
+          : value / Math.max(width, height);
   const s = Math.min(1, Math.max(0, scale));
   return { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
 }

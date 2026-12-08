@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../core/api_client.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../widgets/thumb.dart';
+import 'edit_details_screen.dart';
+import 'photo_editor_screen.dart';
 
 class ViewerArgs {
   ViewerArgs(this.items, this.index, {this.loadMore});
@@ -53,6 +57,35 @@ class _ViewerScreenState extends State<ViewerScreen> {
     );
   }
 
+  Future<void> _editDetails(MediaItem m) async {
+    final ran = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(fullscreenDialog: true, builder: (_) => EditDetailsScreen(media: m)),
+    );
+    if (ran == true) await _reload(m);
+  }
+
+  Future<void> _editPhoto(MediaItem m) async {
+    final created = await Navigator.of(context).push<String>(
+      MaterialPageRoute(fullscreenDialog: true, builder: (_) => PhotoEditorScreen(media: m)),
+    );
+    if (created != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(created.isEmpty ? 'Copy saved' : 'Saved as $created')),
+      );
+    }
+  }
+
+  /// Fetches the item again after an edit (tags, folder and path may have changed).
+  Future<void> _reload(MediaItem m) async {
+    try {
+      final fresh = await context.read<ApiClient>().item(m.id);
+      final i = _items.indexWhere((e) => e.id == m.id);
+      if (i >= 0 && mounted) setState(() => _items[i] = fresh);
+    } catch (_) {
+      // The list keeps the old values until it is refreshed.
+    }
+  }
+
   @override
   void dispose() {
     _pages.dispose();
@@ -70,7 +103,12 @@ class _ViewerScreenState extends State<ViewerScreen> {
               backgroundColor: Colors.black54,
               foregroundColor: Colors.white,
               title: Text(m.category ?? 'Not sorted', overflow: TextOverflow.ellipsis),
-              actions: [IconButton(icon: const Icon(Icons.info_outline), onPressed: () => _showInfo(m))],
+              actions: [
+                IconButton(tooltip: 'Edit details', icon: const Icon(Icons.edit_outlined), onPressed: () => _editDetails(m)),
+                if (!m.isVideo && m.width != null && m.height != null)
+                  IconButton(tooltip: 'Crop / resize', icon: const Icon(Icons.crop), onPressed: () => _editPhoto(m)),
+                IconButton(tooltip: 'Details', icon: const Icon(Icons.info_outline), onPressed: () => _showInfo(m)),
+              ],
             )
           : null,
       body: GestureDetector(
@@ -207,14 +245,32 @@ class _VideoPageState extends State<_VideoPage> {
   }
 }
 
-class _InfoSheet extends StatelessWidget {
+class _InfoSheet extends StatefulWidget {
   const _InfoSheet({required this.media, required this.controller});
   final MediaItem media;
   final ScrollController controller;
 
   @override
+  State<_InfoSheet> createState() => _InfoSheetState();
+}
+
+class _InfoSheetState extends State<_InfoSheet> {
+  /// Details endpoint: adds the Windows path.
+  MediaItem? _details;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<ApiClient>().item(widget.media.id).then((d) {
+      if (mounted) setState(() => _details = d);
+    }, onError: (_) {});
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final m = media;
+    final m = widget.media;
+    final controller = widget.controller;
+    final windowsPath = _details?.windowsPath;
     final muted = Theme.of(context).colorScheme.outline;
     return ListView(
       controller: controller,
@@ -261,6 +317,15 @@ class _InfoSheet extends StatelessWidget {
           ),
         const Divider(height: 32),
         _row('File', '${m.root}/${m.path}'),
+        if (windowsPath != null)
+          _row(
+            'Windows Path',
+            windowsPath,
+            onTap: () {
+              Clipboard.setData(ClipboardData(text: windowsPath));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Path copied')));
+            },
+          ),
         if (m.width != null) _row('Size', '${m.width} × ${m.height} · ${formatBytes(m.sizeBytes)}'),
         if (m.durationSec != null) _row('Duration', formatDuration(m.durationSec)),
         if (m.motionPhoto) _row('Motion photo', 'The original keeps the video'),
@@ -268,16 +333,23 @@ class _InfoSheet extends StatelessWidget {
     );
   }
 
-  Widget _row(String label, String value) => Padding(
+  Widget _row(String label, String value, {VoidCallback? onTap}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: 100,
+          width: 110,
           child: Text(label, style: const TextStyle(color: Colors.grey)),
         ),
-        Expanded(child: Text(value)),
+        Expanded(child: SelectableText(value)),
+        if (onTap != null)
+          IconButton(
+            tooltip: 'Copy',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.copy, size: 18),
+            onPressed: onTap,
+          ),
       ],
     ),
   );

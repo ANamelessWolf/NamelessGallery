@@ -17,6 +17,10 @@ export const editSchema = z
     resize: z.union([
       z.object({ percent: z.number().min(1).max(100) }),
       z.object({ longSide: z.number().int().min(16).max(30000) }),
+      /** Fixed width, height follows the aspect ratio. */
+      z.object({ width: z.number().int().min(16).max(30000) }),
+      /** Fixed height, width follows the aspect ratio. */
+      z.object({ height: z.number().int().min(16).max(30000) }),
     ]),
   })
   .partial()
@@ -44,8 +48,14 @@ export function cropPixels(width: number, height: number, crop: EditRequest['cro
 /** Final size after resizing a crop. Never upscales. */
 export function outputSize(width: number, height: number, resize: EditRequest['resize']): { width: number; height: number } {
   if (!resize) return { width, height };
-  const long = Math.max(width, height);
-  const scale = 'percent' in resize ? resize.percent / 100 : Math.min(1, resize.longSide / long);
+  const scale =
+    'percent' in resize
+      ? resize.percent / 100
+      : 'longSide' in resize
+        ? resize.longSide / Math.max(width, height)
+        : 'width' in resize
+          ? resize.width / width
+          : resize.height / height;
   const s = Math.min(1, scale);
   return { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
 }

@@ -24,6 +24,8 @@ x-app-env: &app-env
   WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
   TZ: ${TZ:-UTC}
   PUBLIC_URLS: ${PUBLIC_URLS:-}
+  # Host folders behind each root, only to show the Windows path of a file.
+  MEDIA_HOST_PATHS: Main=${MEDIA_MAIN}|Secondary=${MEDIA_SECONDARY:-}|Videos=${MEDIA_VIDEOS:-}
 
 services:
   mongo:

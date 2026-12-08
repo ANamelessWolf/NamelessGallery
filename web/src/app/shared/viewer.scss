@@ -109,6 +109,17 @@ dl {
 }
 .path {
   word-break: break-all;
+  user-select: text;
+}
+.copy {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--border, #444);
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  font-size: 0.8em;
+  cursor: pointer;
 }
 .original {
   color: var(--accent);

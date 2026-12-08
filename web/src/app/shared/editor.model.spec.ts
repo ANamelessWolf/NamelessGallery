@@ -40,6 +40,9 @@ describe('editor crop math', () => {
     expect(outputSize(3000, 2000, 'longSide', 1500)).toEqual({ width: 1500, height: 1000 });
     expect(outputSize(3000, 2000, 'longSide', 6000)).toEqual({ width: 3000, height: 2000 });
     expect(outputSize(3000, 2000, 'percent', 25)).toEqual({ width: 750, height: 500 });
+    expect(outputSize(3000, 2000, 'width', 1200)).toEqual({ width: 1200, height: 800 });
+    expect(outputSize(3000, 2000, 'height', 500)).toEqual({ width: 750, height: 500 });
+    expect(outputSize(3000, 2000, 'width', 9000)).toEqual({ width: 3000, height: 2000 });
     expect(isFullFrame({ x: 0, y: 0, w: 1, h: 1 })).toBe(true);
   });
 });

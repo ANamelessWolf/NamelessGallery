@@ -24,7 +24,7 @@ export interface OperationStep {
   /** Editor: crop / resize applied to the source to create `created`. */
   edit?: {
     crop: { x: number; y: number; width: number; height: number } | null;
-    resize: { percent: number } | { longSide: number } | null;
+    resize: { percent: number } | { longSide: number } | { width: number } | { height: number } | null;
     width: number;
     height: number;
   };

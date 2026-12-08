@@ -13,6 +13,18 @@ function parseRoots(value: string): Record<string, string> {
   return roots;
 }
 
+/** Parses "Main=C:\Photos|Videos=D:\Videos" ("|" cannot appear in Windows paths). Empty paths are dropped. */
+function parseHostPaths(value: string): Record<string, string> {
+  const paths: Record<string, string> = {};
+  for (const part of value.split('|')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const path = part.slice(eq + 1).trim().replace(/[\\/]+$/, '');
+    if (path) paths[part.slice(0, eq).trim()] = path;
+  }
+  return paths;
+}
+
 const csv = (value: string) =>
   value
     .split(',')
@@ -36,6 +48,7 @@ const EnvSchema = z.object({
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
   TZ: z.string().optional(),
   PUBLIC_URLS: z.string().default('').transform(csv),
+  MEDIA_HOST_PATHS: z.string().default('').transform(parseHostPaths),
 });
 
 export type AppConfig = {
@@ -57,6 +70,8 @@ export type AppConfig = {
   timeZone?: string;
   /** How phones reach the server (LAN IP, Tailscale...): defaults for the pairing QR. */
   publicUrls: string[];
+  /** Root name -> folder on the host (Windows path), to show where a file really is. */
+  hostPaths: Record<string, string>;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -84,6 +99,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     scanIntervalMinutes: e.SCAN_INTERVAL_MINUTES,
     workerConcurrency: e.WORKER_CONCURRENCY,
     timeZone: e.TZ,
+    hostPaths: e.MEDIA_HOST_PATHS,
     publicUrls: e.PUBLIC_URLS.map((url) => url.replace(/\/+$/, '')),
   };
 }

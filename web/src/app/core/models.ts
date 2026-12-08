@@ -31,6 +31,8 @@ export interface Media {
   playbackUrl: string | null;
   needsTranscode: boolean;
   duplicates?: number;
+  /** Full path on the PC (details endpoint only). */
+  windowsPath?: string | null;
 }
 
 export interface Page<T> {
@@ -182,7 +184,7 @@ export interface PlanItem {
 /** Photo editor request (POST /api/media/:id/edit). Crop values are fractions of the displayed image. */
 export interface EditRequest {
   crop?: { x: number; y: number; width: number; height: number };
-  resize?: { percent: number } | { longSide: number };
+  resize?: { percent: number } | { longSide: number } | { width: number } | { height: number };
 }
 
 export interface Plan {

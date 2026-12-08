@@ -5,13 +5,16 @@ import { decodeCursor, encodeCursor } from '../common/cursor.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { Tag } from '../database/schemas/tag.schema.js';
 import { afterDateCursor, buildMediaFilter, type DateCursor, type MediaQuery } from './media-query.js';
-import { toMediaDto, type MediaDto, type Page } from './media.dto.js';
+import { InjectConfig } from '../config/config.module.js';
+import type { AppConfig } from '../config/env.js';
+import { hostPath, toMediaDto, type MediaDto, type Page } from './media.dto.js';
 
 @Injectable()
 export class MediaService {
   constructor(
     @InjectModel(Media.name) private readonly media: Model<Media>,
     @InjectModel(Tag.name) private readonly tags: Model<Tag>,
+    @InjectConfig() private readonly config: AppConfig,
   ) {}
 
   async search(query: MediaQuery): Promise<Page<MediaDto>> {
@@ -42,10 +45,10 @@ export class MediaService {
     return doc;
   }
 
-  async get(id: string): Promise<MediaDto & { duplicates: number }> {
+  async get(id: string): Promise<MediaDto & { duplicates: number; windowsPath: string | null }> {
     const doc = await this.findDoc(id);
     const duplicates = (await this.media.countDocuments({ hash: doc.hash, missing: false })) - 1;
-    return { ...toMediaDto(doc), duplicates };
+    return { ...toMediaDto(doc), duplicates, windowsPath: hostPath(this.config.hostPaths[doc.root], doc.path) };
   }
 
   /** All topic tags and people with usage counts. */

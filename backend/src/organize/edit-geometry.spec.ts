@@ -13,6 +13,9 @@ describe('edit geometry', () => {
     expect(outputSize(3000, 4000, { longSide: 2000 })).toEqual({ width: 1500, height: 2000 });
     expect(outputSize(800, 600, { longSide: 4000 })).toEqual({ width: 800, height: 600 });
     expect(outputSize(800, 600, undefined)).toEqual({ width: 800, height: 600 });
+    expect(outputSize(4000, 3000, { width: 1000 })).toEqual({ width: 1000, height: 750 });
+    expect(outputSize(4000, 3000, { height: 600 })).toEqual({ width: 800, height: 600 });
+    expect(outputSize(800, 600, { width: 2000 })).toEqual({ width: 800, height: 600 });
   });
 
   it('names the copy next to the original as JPEG', () => {

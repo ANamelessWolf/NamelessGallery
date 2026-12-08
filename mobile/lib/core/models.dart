@@ -42,6 +42,7 @@ class MediaItem {
     required this.thumbs,
     required this.fileUrl,
     required this.playbackUrl,
+    this.windowsPath,
   });
 
   factory MediaItem.fromJson(Map<String, dynamic> j) {
@@ -73,6 +74,7 @@ class MediaItem {
       thumbs: MediaThumbs.fromJson(j['thumbs'] as Map<String, dynamic>),
       fileUrl: j['fileUrl'] as String,
       playbackUrl: j['playbackUrl'] as String?,
+      windowsPath: j['windowsPath'] as String?,
     );
   }
 
@@ -102,6 +104,9 @@ class MediaItem {
   final MediaThumbs thumbs;
   final String fileUrl;
   final String? playbackUrl;
+
+  /// Full path on the PC; only in the details endpoint (`GET /media/:id`).
+  final String? windowsPath;
 
   bool get isVideo => type == 'video';
   double get aspectRatio => (width != null && height != null && height! > 0) ? width! / height! : 1;

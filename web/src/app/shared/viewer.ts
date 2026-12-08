@@ -49,6 +49,17 @@ export class Viewer {
   }
 
   readonly media = computed(() => this.details() ?? this.current());
+  readonly copied = signal(false);
+
+  async copy(text: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 1500);
+    } catch {
+      // Clipboard needs a secure context (https or localhost); the path stays selectable.
+    }
+  }
 
   onCropped(saved: boolean): void {
     this.cropping.set(false);

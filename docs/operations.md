@@ -65,8 +65,8 @@ Sources come from the configuration: each inbox folder of the library root (`INB
 
 `POST /api/media/:id/edit?dryRun=true` with `{ crop?, resize? }` crops and/or resizes a photo into a **new** JPEG next to it (`name_edit.jpg`, or `name_edit (2).jpg`…); the original is never modified (`settings.editMode` is `copy`).
 
-- Crop values are fractions of the displayed photo (after EXIF orientation). The web editor offers free, 1:1, 4:3, 3:2, 16:9, 5:3, 5:4 and 7:5, in landscape or portrait.
-- Resize by percent or long side; photos are never enlarged.
+- Crop values are fractions of the displayed photo (after EXIF orientation). The web editor offers free, 1:1, 4:3, 3:2, 16:9, 5:3, 5:4 and 7:5, in landscape or portrait; the Android app free, 1:1, 4:3, 3:2, 16:9 and 5:4.
+- Resize by percent, long side, width or height (the other side keeps the aspect ratio); photos are never enlarged.
 - `sharp` processes the pixels (orientation baked in, JPEG quality 92, 4:4:4, ICC profile kept), then ExifTool copies every tag from the original and sets `Orientation = 1`, the EXIF dimensions and a new embedded thumbnail.
 - Motion photos: the copy is a still photo (motion photo tags are dropped); the original keeps its video.
 - HEIC is decoded with libheif; the copy is a JPEG.

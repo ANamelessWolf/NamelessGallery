@@ -1,0 +1,130 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/api_client.dart';
+import '../core/organize.dart';
+
+/// Preview -> apply -> wait, the flow every write follows (see docs/operations.md).
+///
+/// `request(true)` asks for the preview plan; when the user confirms,
+/// `request(false)` queues the operation, which is polled until it ends.
+/// Returns the finished operation, or null when cancelled or nothing ran.
+Future<OperationState?> previewAndApply(
+  BuildContext context, {
+  required Future<PlanResult> Function(bool dryRun) request,
+  String applyLabel = 'Apply',
+}) async {
+  final api = context.read<ApiClient>();
+  final messenger = ScaffoldMessenger.of(context);
+  final PlanResult preview;
+  try {
+    preview = await _withProgress(context, 'Preparing preview…', () => request(true));
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('$e')));
+    return null;
+  }
+  if (!context.mounted) return null;
+
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (_) => _PlanDialog(plan: preview.plan, applyLabel: applyLabel),
+  );
+  if (confirmed != true || !context.mounted) return null;
+
+  try {
+    final op = await _withProgress(context, 'Applying…', () async {
+      final result = await request(false);
+      final id = result.operationId;
+      if (id == null) throw ApiException('Nothing to do');
+      return api.waitForOperation(id);
+    });
+    if (!op.ok) {
+      messenger.showSnackBar(SnackBar(content: Text('Finished with status "${op.status}"${op.error == null ? '' : ': ${op.error}'}')));
+    }
+    return op;
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('$e')));
+    return null;
+  }
+}
+
+Future<T> _withProgress<T>(BuildContext context, String label, Future<T> Function() task) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        content: Row(
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: 20),
+            Expanded(child: Text(label)),
+          ],
+        ),
+      ),
+    ),
+  );
+  try {
+    return await task();
+  } finally {
+    navigator.pop();
+  }
+}
+
+class _PlanDialog extends StatelessWidget {
+  const _PlanDialog({required this.plan, required this.applyLabel});
+  final Plan plan;
+  final String applyLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final warnings = plan.allWarnings;
+    final moves = plan.items.where((i) => i.to != null && i.skipped == null).toList();
+    final skipped = plan.items.where((i) => i.skipped != null).toList();
+    final canApply = plan.writable && plan.hasWork;
+    return AlertDialog(
+      title: const Text('Preview'),
+      content: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(plan.summary, style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            Text('${plan.metadata} metadata change(s) · ${plan.moves} move(s) · ${plan.skipped} skipped'),
+            for (final m in moves.take(5)) ...[
+              const SizedBox(height: 8),
+              Text(m.from, style: theme.textTheme.bodySmall),
+              Text('→ ${m.to}', style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold)),
+            ],
+            for (final s in skipped.take(3))
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('${s.name}: ${s.skipped}', style: theme.textTheme.bodySmall),
+              ),
+            for (final w in warnings)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('⚠ $w', style: TextStyle(color: theme.colorScheme.error)),
+              ),
+            if (!plan.writable)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  'The server is read-only (MEDIA_MODE=ro). Set MEDIA_MODE=rw in .env to apply changes.',
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(onPressed: canApply ? () => Navigator.pop(context, true) : null, child: Text(applyLabel)),
+      ],
+    );
+  }
+}

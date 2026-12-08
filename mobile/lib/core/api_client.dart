@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import 'models.dart';
+import 'organize.dart';
 import 'session.dart';
 
 class ApiException implements Exception {
@@ -135,6 +136,30 @@ class ApiClient {
         .map((e) => MapCluster.fromJson(e as Map<String, dynamic>))
         .toList(),
   );
+
+  /// Metadata / folder changes. `dryRun` returns the preview plan only.
+  Future<PlanResult> bulkEdit(List<String> ids, Map<String, dynamic> changes, {required bool dryRun}) => _call(
+    () => _dio.patch('/media/bulk', queryParameters: {'dryRun': '$dryRun'}, data: {'ids': ids, 'changes': changes}),
+    (d) => PlanResult.fromJson(d as Map<String, dynamic>),
+  );
+
+  /// Photo editor: crop / resize into a new JPEG next to the original.
+  Future<PlanResult> editPhoto(String id, Map<String, dynamic> request, {required bool dryRun}) => _call(
+    () => _dio.post('/media/$id/edit', queryParameters: {'dryRun': '$dryRun'}, data: request),
+    (d) => PlanResult.fromJson(d as Map<String, dynamic>),
+  );
+
+  Future<OperationState> operation(String id) =>
+      _call(() => _dio.get('/operations/$id'), (d) => OperationState.fromJson(d as Map<String, dynamic>));
+
+  /// Polls an operation until it finishes.
+  Future<OperationState> waitForOperation(String id, {Duration every = const Duration(seconds: 1)}) async {
+    while (true) {
+      final op = await operation(id);
+      if (!op.active) return op;
+      await Future<void>.delayed(every);
+    }
+  }
 
   Future<void> sync() => _call(() => _dio.post('/library/scan', data: <String, dynamic>{}), (_) {});
 }

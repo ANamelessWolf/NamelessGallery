@@ -85,6 +85,8 @@ interface Drag {
                 <option value="none">Keep size</option>
                 <option value="percent">Percent</option>
                 <option value="longSide">Long side (px)</option>
+                <option value="width">Width (px)</option>
+                <option value="height">Height (px)</option>
               </select>
             </label>
             @if (resizeMode() !== 'none') {
@@ -225,7 +227,10 @@ export class PhotoEditor {
       req.crop = { x: round(r.x), y: round(r.y), width: round(Math.min(r.w, 1 - r.x)), height: round(Math.min(r.h, 1 - r.y)) };
     }
     if (this.resizeMode() === 'percent') req.resize = { percent: Math.min(100, Math.max(1, this.resizeValue())) };
-    if (this.resizeMode() === 'longSide') req.resize = { longSide: Math.max(16, Math.round(this.resizeValue())) };
+    const px = Math.max(16, Math.round(this.resizeValue()));
+    if (this.resizeMode() === 'longSide') req.resize = { longSide: px };
+    if (this.resizeMode() === 'width') req.resize = { width: px };
+    if (this.resizeMode() === 'height') req.resize = { height: px };
     return req;
   }
 

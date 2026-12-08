@@ -26,7 +26,7 @@ Android QR payload: `namelessgallery://pair?server=<url-encoded base URL>&token=
 | GET | `/categories/:name` | | Profile: summary, subcategories (highlights, `name: null` = "No subcategory"), top tags, people |
 | GET | `/media` | `category`, `sub` (`__none__` = no subcategory), `tags` (csv, all), `person` (csv, all), `q`, `from`, `to` (ISO date or datetime; a plain `to` date includes the whole day), `type` (`image`/`video`), `favorite`, `root`, `inbox`, `folder` (files directly in this root-relative folder), `bbox` (`west,south,east,north`), `cursor`, `limit` (≤200) | Newest first. `{ items, nextCursor }` |
 | GET | `/media/tags` | | All topic tags and people with counts |
-| GET | `/media/:id` | | One item plus `duplicates` count |
+| GET | `/media/:id` | | One item plus `duplicates` count and `windowsPath` (from `MEDIA_HOST_PATHS`; `null` when unknown) |
 | GET | `/media/:id/thumb` | `size` (320, 640, 1600 — rounded up) | WebP. `404` while not generated (it is queued with priority) |
 | GET | `/media/:id/file` | `variant` (`original`, `h264`) | Supports `Range`. `h264` is the browser-compatible copy of HEVC videos |
 | GET | `/map` | `bbox`, `zoom` | Clusters `{ lat, lng, count, cover, placeName, bbox }` (phase 2) |
@@ -60,6 +60,6 @@ Every write is a **preview unless `dryRun=false`** is sent. Previews work with `
 | GET | `/operations` | `?limit, before` | History, newest first, with step counts and `canUndo` |
 | GET | `/operations/:id` | | Steps with status, moves and metadata before/after |
 | POST | `/operations/:id/undo?dryRun=` | | Reverse plan; `200 { operationId, plan }` |
-| POST | `/media/:id/edit?dryRun=` | `{ crop?: { x, y, width, height }, resize?: { percent } \| { longSide } }` | Photo editor. Crop values are fractions (0–1) of the displayed (oriented) photo. Creates `name_edit.jpg` next to the original. `200 { operationId, plan }` |
+| POST | `/media/:id/edit?dryRun=` | `{ crop?: { x, y, width, height }, resize?: { percent } \| { longSide } \| { width } \| { height } }` | Photo editor. Crop values are fractions (0–1) of the displayed (oriented) photo. Creates `name_edit.jpg` next to the original. `200 { operationId, plan }` |
 
 Plan: `{ kind, summary, writable, counts { total, moves, metadata, skipped }, warnings[], items[] }`; each item has `mediaId, name, from {root,path}, to {root,path} | null, metadata { before, after } | null, skipped, warnings[]`. `operationId` is `null` for previews and when nothing would change.
