@@ -19,6 +19,7 @@ Requirements: Docker Desktop (WSL 2). Mark the media folders as **Always keep on
 cp .env.example .env          # then edit paths and PAIRING_SECRET
 docker compose run --rm media-check          # verify the folders are readable
 docker compose --profile app up -d --build   # api + worker + mongo + redis
+npm run clean:build                          # rebuild from scratch (no cache); keeps the index, thumbnails and history
 ```
 
 Open `http://<pc-ip>:3000` (or the `API_PORT` you set), enter the pairing secret, and press **Sync**. To pair the Android app, open **Settings → Devices** and scan the QR code from the app.

@@ -4,6 +4,7 @@
   "private": true,
   "description": "Root scripts for the NamelessGallery monorepo (backend, web, mobile)",
   "scripts": {
-    "mobile:apk": "cd mobile && flutter pub get && flutter build apk --release"
+    "mobile:apk": "cd mobile && flutter pub get && flutter build apk --release",
+    "clean:build": "docker compose --profile app down --remove-orphans && docker compose --profile app build --no-cache --pull && docker compose --profile app up -d --force-recreate"
   }
 }
