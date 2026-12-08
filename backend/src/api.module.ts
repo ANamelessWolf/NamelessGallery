@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { CoreModule } from './core.module.js';
 import { FeedModule } from './feed/feed.module.js';
+import { MapModule } from './map/map.module.js';
 import { MediaModule } from './media/media.module.js';
 import { SystemModule } from './system/system.module.js';
 
@@ -23,6 +24,6 @@ function webModule(): DynamicModule[] {
 }
 
 @Module({
-  imports: [CoreModule, AuthModule, MediaModule, FeedModule, CategoriesModule, SystemModule, ...webModule()],
+  imports: [CoreModule, AuthModule, MediaModule, FeedModule, CategoriesModule, MapModule, SystemModule, ...webModule()],
 })
 export class ApiModule {}

@@ -7,6 +7,7 @@ import {
   Device,
   FeedPage,
   LibraryStatus,
+  MapCluster,
   Media,
   MediaFilters,
   NameCount,
@@ -53,6 +54,12 @@ export class ApiService {
 
   tags(): Observable<{ topics: NameCount[]; people: NameCount[] }> {
     return this.http.get<{ topics: NameCount[]; people: NameCount[] }>('/api/media/tags');
+  }
+
+  mapClusters(bbox: string, zoom: number, filters: MediaFilters = {}): Observable<{ cellSize: number; clusters: MapCluster[] }> {
+    return this.http.get<{ cellSize: number; clusters: MapCluster[] }>('/api/map', {
+      params: toParams({ ...filters, bbox, zoom: Math.round(zoom) }),
+    });
   }
 
   status(): Observable<LibraryStatus> {

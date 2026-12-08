@@ -37,3 +37,13 @@ describe('pairingUri', () => {
     );
   });
 });
+
+import { boundsToBbox } from '../pages/map';
+
+describe('boundsToBbox', () => {
+  it('wraps longitudes and clamps latitudes', () => {
+    expect(boundsToBbox(-100, -10, -90, 10)).toBe('-100,-10,-90,10');
+    expect(boundsToBbox(170, -95, 200, 95)).toBe('170,-90,-160,90');
+    expect(boundsToBbox(-400, -20, 400, 20)).toBe('-180,-20,180,20');
+  });
+});

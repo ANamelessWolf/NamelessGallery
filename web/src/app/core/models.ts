@@ -124,3 +124,13 @@ export interface LibraryStatus {
 
 /** Sentinel the API uses for files placed directly in a category. */
 export const NO_SUBCATEGORY = '__none__';
+
+export interface MapCluster {
+  lat: number;
+  lng: number;
+  count: number;
+  cover: Media;
+  placeName: string | null;
+  /** [west, south, east, north] */
+  bbox: [number, number, number, number];
+}
