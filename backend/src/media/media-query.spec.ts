@@ -25,6 +25,14 @@ describe('buildMediaFilter', () => {
     expect(tags.tags.$all.map((r) => r.source)).toEqual(['^comida$', '^mercado$']);
   });
 
+  it('tagMatch=any matches files with any of the tags', () => {
+    const filter = buildMediaFilter(parse({ tags: 'Natalie Cartman,Nelliel', tagMatch: 'any' })) as {
+      $and: Record<string, unknown>[];
+    };
+    const tags = filter.$and.find((f) => 'tags' in f) as { tags: { $in: RegExp[] } };
+    expect(tags.tags.$in.map((r) => r.source)).toEqual(['^Natalie Cartman$', '^Nelliel$']);
+  });
+
   it('makes a plain "to" date inclusive of the whole day', () => {
     const filter = buildMediaFilter(parse({ from: '2025-01-01', to: '2025-01-31' })) as { $and: Array<{ takenAt?: Record<string, Date> }> };
     const range = filter.$and.find((f) => f.takenAt)!.takenAt!;

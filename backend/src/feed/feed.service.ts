@@ -34,7 +34,7 @@ export class FeedService {
 
     if (settings.feedMode === 'chronological') {
       const extra = period ? periodFilter(period, Date.now(), timeZone) : undefined;
-      const page = await this.mediaService.search({ cursor: input.cursor, limit: input.limit, tags: [], person: [], character: [], bbox: undefined }, extra);
+      const page = await this.mediaService.search({ cursor: input.cursor, limit: input.limit, tags: [], tagMatch: 'all', person: [], character: [], bbox: undefined }, extra);
       return { mode: 'chronological', period, seed, ...page };
     }
 

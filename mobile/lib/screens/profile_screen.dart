@@ -53,6 +53,8 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia 
     category: widget.name,
     sub: _sub,
     tags: _tags.toList(),
+    // Several tag chips show the files of any of them.
+    anyTag: true,
     people: [?_person],
     characters: [?_character],
     untagged: _untagged,

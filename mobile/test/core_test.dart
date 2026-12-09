@@ -38,6 +38,11 @@ void main() {
       );
     });
 
+    test('any tag', () {
+      expect(const MediaFilters(tags: ['a', 'b'], anyTag: true).toQuery(), {'tags': 'a,b', 'tagMatch': 'any'});
+      expect(const MediaFilters(tags: ['a'], anyTag: true).toQuery(), {'tags': 'a'});
+    });
+
     test('untagged', () {
       const f = MediaFilters(category: 'Cosplay', untagged: true);
       expect(f.toQuery(), {'category': 'Cosplay', 'untagged': 'true'});

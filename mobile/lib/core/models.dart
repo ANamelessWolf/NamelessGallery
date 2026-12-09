@@ -248,6 +248,7 @@ class MediaFilters {
     this.type,
     this.favorite,
     this.untagged = false,
+    this.anyTag = false,
     this.bbox,
   });
 
@@ -267,6 +268,9 @@ class MediaFilters {
 
   /// Only files without people, characters or tags (the primary tag does not count).
   final bool untagged;
+
+  /// Files with any of [tags] (OR) instead of all of them (AND).
+  final bool anyTag;
   final List<double>? bbox;
 
   bool get isEmpty =>
@@ -290,6 +294,7 @@ class MediaFilters {
     if (category != null) 'category': category,
     if (sub != null) 'sub': sub,
     if (tags.isNotEmpty) 'tags': tags.join(','),
+    if (tags.length > 1 && anyTag) 'tagMatch': 'any',
     if (people.isNotEmpty) 'person': people.join(','),
     if (characters.isNotEmpty) 'character': characters.join(','),
     if (q != null && q!.isNotEmpty) 'q': q,
@@ -326,6 +331,7 @@ class MediaFilters {
     type: type ?? this.type,
     favorite: favorite ?? this.favorite,
     untagged: untagged ?? this.untagged,
+    anyTag: anyTag,
     bbox: bbox,
   );
 }

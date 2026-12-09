@@ -29,8 +29,10 @@ export const mediaQuerySchema = z.object({
   category: z.string().optional(),
   /** Subcategory name, or "__none__" for files directly in the category. */
   sub: z.string().optional(),
-  /** Comma separated; all must match. */
+  /** Comma separated; all must match (any with tagMatch=any). */
   tags: csvList,
+  /** How `tags` combine: all of them (default) or any of them. */
+  tagMatch: z.enum(['all', 'any']).default('all'),
   /** Comma separated; all must match. */
   person: csvList,
   /** Comma separated; all must match. */
@@ -98,7 +100,10 @@ export function buildMediaFilter(q: Omit<MediaQuery, 'cursor' | 'limit'>): Query
   if (q.root) and.push({ root: q.root });
   if (q.category) and.push({ category: q.category });
   if (q.sub) and.push({ subcategory: q.sub === NO_SUBCATEGORY ? null : q.sub });
-  if (q.tags.length) and.push({ tags: { $all: q.tags.map((t) => new RegExp(`^${escapeRegex(t)}$`, 'i')) } });
+  if (q.tags.length) {
+    const tags = q.tags.map((t) => new RegExp(`^${escapeRegex(t)}$`, 'i'));
+    and.push({ tags: q.tagMatch === 'any' ? { $in: tags } : { $all: tags } });
+  }
   if (q.person.length) and.push({ people: { $all: q.person.map((p) => new RegExp(`^${escapeRegex(p)}$`, 'i')) } });
   if (q.character?.length) {
     and.push({ characters: { $all: q.character.map((c) => new RegExp(`^${escapeRegex(c)}$`, 'i')) } });
