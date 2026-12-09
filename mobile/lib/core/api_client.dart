@@ -142,7 +142,32 @@ class ApiClient {
   }
 
   /// New suggestions next time (after pull to refresh).
-  void clearSuggestions() => _suggestions.clear();
+  void clearSuggestions() {
+    _suggestions.clear();
+    _names = null;
+  }
+
+  Future<TagLists>? _names;
+
+  /// Every tag, person and character (catalog entries without files too), for
+  /// the quick-edit search box. Cached until the next edit or refresh.
+  Future<TagLists> nameIndex() => _names ??= () async {
+    final results = await Future.wait([tags(), people(), characters()]);
+    final files = results[0] as TagLists;
+    List<NameCount> withCatalog(List<NameCount> list, Iterable<String> catalog) {
+      final have = list.map((n) => n.name.toLowerCase()).toSet();
+      return [...list, for (final name in catalog) if (have.add(name.toLowerCase())) NameCount(name, 0)];
+    }
+
+    return (
+      topics: files.topics,
+      people: withCatalog(files.people, (results[1] as List<Person>).map((p) => p.name)),
+      characters: withCatalog(files.characters, (results[2] as List<Character>).map((c) => c.name)),
+    );
+  }().catchError((Object e) {
+    _names = null;
+    throw e;
+  });
 
   /// Call after a file was edited and fetched again: remembers the names it
   /// gained for its folder's suggestions, refreshes the folders involved and
@@ -166,6 +191,7 @@ class ApiClient {
     }) {
       _suggestions.remove(key);
     }
+    if (change.addedPeople.isNotEmpty || change.addedCharacters.isNotEmpty || change.addedTags.isNotEmpty) _names = null;
     suggestionsVersion.value++;
     mediaChanges.value = change;
   }

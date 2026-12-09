@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../core/api_client.dart';
 import '../core/contacts_sync.dart';
 import '../core/people.dart';
+import '../core/quick_classify.dart';
 import '../widgets/person_picker.dart';
 import '../widgets/plan_flow.dart';
 
@@ -126,7 +127,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
                 title: const Text('See photos'),
                 onTap: () {
                   Navigator.pop(sheet);
-                  context.go('/search?person=${Uri.encodeComponent(p.name)}');
+                  context.push(searchLink(QuickKind.person, p.name));
                 },
               ),
             if (p.renamed)

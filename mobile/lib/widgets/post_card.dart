@@ -8,9 +8,11 @@ import '../core/models.dart';
 import '../core/quick_classify.dart';
 import 'thumb.dart';
 
-/// One feed post with quick classification: favorite star and shortcuts from
-/// the file's folder (see quick_classify.dart). Taps apply right away, one
-/// operation at a time per file; [onChanged] gets the updated file.
+/// One feed post with quick classification (see quick_classify.dart): its
+/// names as search links, then the favorite star, the names it has (tap to
+/// remove) and folder moves, then a search box to add existing names. Taps
+/// apply right away, one operation at a time per file; [onChanged] gets the
+/// updated file.
 class PostCard extends StatefulWidget {
   const PostCard({super.key, required this.media, required this.onOpen, required this.onChanged});
   final MediaItem media;
@@ -109,7 +111,9 @@ class _PostCardState extends State<PostCard> {
     final m = _media;
     final theme = Theme.of(context);
     final muted = theme.colorScheme.outline;
-    final actions = quickActions(m, _suggestions);
+    final selected = selectedActions(m);
+    final moves = moveActions(m, _suggestions);
+    final names = nameLabels(m);
     final folder = [?m.subcategory, ?m.primaryTag].join(' / ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -133,6 +137,36 @@ class _PostCardState extends State<PostCard> {
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (m.placeName != null) Text('📍 ${m.placeName}', style: TextStyle(color: muted, fontSize: 12)),
+                if (m.description != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(m.description!)),
+                // Each name opens its search results; back returns here.
+                if (names.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Wrap(
+                      children: [
+                        for (final (i, (kind, name, label)) in names.indexed)
+                          InkWell(
+                            onTap: () => context.push(searchLink(kind, name)),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Text(
+                                i < names.length - 1 ? '$label, ' : label,
+                                style: TextStyle(color: theme.colorScheme.primary),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
           SizedBox(
             height: 48,
             child: ListView(
@@ -147,26 +181,17 @@ class _PostCardState extends State<PostCard> {
                     onPressed: _running == null ? () => _apply(const QuickAction(QuickKind.favorite)) : null,
                   ),
                 ),
-                for (final a in actions) Padding(padding: const EdgeInsets.only(right: 6), child: _chip(a)),
+                for (final a in [...selected, ...moves]) Padding(padding: const EdgeInsets.only(right: 6), child: _chip(a)),
               ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (m.placeName != null) Text('📍 ${m.placeName}', style: TextStyle(color: muted, fontSize: 12)),
-                if (m.description != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(m.description!)),
-                if (m.tags.isNotEmpty || m.people.isNotEmpty || m.characters.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      [...m.tags.map((t) => '#$t'), ...m.people, ...m.characters.map((c) => '🎭 $c')].join('  '),
-                      style: TextStyle(color: theme.colorScheme.primary),
-                    ),
-                  ),
-              ],
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: _NameSearch(
+              media: m,
+              folder: _suggestions,
+              enabled: _running == null,
+              onPick: _apply,
             ),
           ),
         ],
@@ -205,6 +230,135 @@ class _PostCardState extends State<PostCard> {
       selected: on,
       showCheckmark: false,
       onSelected: _running == null ? (_) => _apply(a) : null,
+    );
+  }
+}
+
+/// Search box under a post: type part of a name and pick an existing tag,
+/// person or character to add it. Names that do not exist yet are added from
+/// the Edit screen.
+class _NameSearch extends StatefulWidget {
+  const _NameSearch({required this.media, required this.folder, required this.enabled, required this.onPick});
+  final MediaItem media;
+  final FolderSuggestions folder;
+  final bool enabled;
+  final ValueChanged<QuickAction> onPick;
+
+  @override
+  State<_NameSearch> createState() => _NameSearchState();
+}
+
+class _NameSearchState extends State<_NameSearch> {
+  late final ApiClient _api = context.read<ApiClient>();
+  TagLists? _library;
+  TextEditingController? _text;
+  bool _noMatch = false;
+
+  Future<void> _load() async {
+    if (_library != null) return;
+    try {
+      final names = await _api.nameIndex();
+      if (mounted) setState(() => _library = names);
+    } catch (_) {
+      // Retried on the next focus.
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _api.suggestionsVersion.addListener(_reset);
+  }
+
+  @override
+  void dispose() {
+    _api.suggestionsVersion.removeListener(_reset);
+    super.dispose();
+  }
+
+  /// An edit may have added names to the library: read it again when needed.
+  void _reset() => _library = null;
+
+  List<QuickAction> _matches(String query) {
+    final library = _library;
+    if (library == null) {
+      _load();
+      return const [];
+    }
+    return searchNames(query, widget.media, widget.folder, library);
+  }
+
+  void _textChanged() {
+    final text = _text?.text ?? '';
+    final noMatch = text.trim().isNotEmpty && _library != null && _matches(text).isEmpty;
+    if (noMatch != _noMatch) setState(() => _noMatch = noMatch);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Autocomplete<QuickAction>(
+      optionsViewOpenDirection: OptionsViewOpenDirection.up,
+      displayStringForOption: (a) => a.name,
+      optionsBuilder: (value) => _matches(value.text),
+      onSelected: (a) {
+        _text?.clear();
+        FocusManager.instance.primaryFocus?.unfocus();
+        widget.onPick(a);
+      },
+      fieldViewBuilder: (context, controller, focus, onSubmit) {
+        if (_text != controller) {
+          _text?.removeListener(_textChanged);
+          _text = controller..addListener(_textChanged);
+        }
+        return TextField(
+          controller: controller,
+          focusNode: focus,
+          enabled: widget.enabled,
+          onTap: _load,
+          onSubmitted: (_) => onSubmit(),
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.add, size: 18),
+            hintText: 'Add a tag, person or character',
+            helperText: _noMatch ? 'Not in the library: add new names from Edit' : null,
+            border: const UnderlineInputBorder(),
+          ),
+        );
+      },
+      optionsViewBuilder: (context, onSelected, options) => Align(
+        alignment: Alignment.bottomLeft,
+        child: Material(
+          elevation: 4,
+          borderRadius: BorderRadius.circular(8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 260, maxWidth: 360),
+            child: ListView(
+              padding: EdgeInsets.zero,
+              shrinkWrap: true,
+              children: [
+                for (final a in options)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(switch (a.kind) {
+                      QuickKind.person => Icons.person_outline,
+                      QuickKind.character => Icons.theater_comedy_outlined,
+                      _ => Icons.tag,
+                    }, size: 18, color: theme.colorScheme.primary),
+                    title: Text(a.name),
+                    subtitle: Text(switch (a.kind) {
+                      QuickKind.person => 'Person',
+                      QuickKind.character => 'Character',
+                      _ => 'Tag',
+                    }),
+                    onTap: () => onSelected(a),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

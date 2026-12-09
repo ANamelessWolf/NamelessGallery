@@ -39,15 +39,44 @@ final suggestions = FolderSuggestions.fromJson({
 });
 
 void main() {
-  test('category root offers subcategories only; subfolders offer primary tags, people and tags', () {
-    expect(quickActions(media(), suggestions).map((a) => '${a.kind.name}:${a.name}'), ['subcategory:Conciertos']);
-    expect(quickActions(media(sub: 'Conciertos'), suggestions).map((a) => '${a.kind.name}:${a.name}'), [
-      'primaryTag:Corona Capital 2023',
-      'person:Ana',
-      'character:Asuka Langley',
-      'tag:Night',
+  String show(QuickAction a) => '${a.kind.name}:${a.name}';
+
+  test('moves: subcategories at the category root, primary tags inside a subcategory', () {
+    expect(moveActions(media(), suggestions).map(show), ['subcategory:Conciertos']);
+    expect(moveActions(media(sub: 'Conciertos'), suggestions).map(show), ['primaryTag:Corona Capital 2023']);
+    expect(moveActions(media(category: null), suggestions), isEmpty);
+  });
+
+  test('selected: the names the file has, without the primary tag', () {
+    final m = media(sub: 'C', primary: 'Corona', tags: ['Corona', 'Night'], people: ['Ana'], characters: ['Asuka']);
+    expect(selectedActions(m).map(show), ['tag:Night', 'person:Ana', 'character:Asuka']);
+  });
+
+  test('search: existing names only, prefix and folder first, without names the file has', () {
+    final TagLists library = (
+      topics: [NameCount('Anime', 50), NameCount('Night', 2), NameCount('Banana', 9)],
+      people: [NameCount('Ana', 3), NameCount('Hannah', 0)],
+      characters: [NameCount('Asuka Langley', 4)],
+    );
+    final m = media(sub: 'Conciertos', tags: ['Night']);
+    expect(searchNames('an', m, suggestions, library).map(show), [
+      'person:Ana', // prefix, used in the folder
+      'tag:Anime', // prefix
+      'character:Asuka Langley', // contains ("Langley"), used in the folder
+      'tag:Banana', // contains, more used
+      'person:Hannah',
     ]);
-    expect(quickActions(media(category: null), suggestions), isEmpty);
+    expect(searchNames('night', m, suggestions, library), isEmpty);
+    expect(searchNames('zzz', m, suggestions, library), isEmpty);
+    expect(searchNames('  ', m, suggestions, library), isEmpty);
+  });
+
+  test('names under a post and their search links', () {
+    final m = media(tags: ['cosplay'], people: ['Ana'], characters: ['Meme']);
+    expect(nameLabels(m).map((n) => n.$3), ['#cosplay', '👤 Ana', '🎭 Meme']);
+    expect(searchLink(QuickKind.tag, 'Rock & Roll'), '/results?tags=Rock+%26+Roll');
+    expect(searchLink(QuickKind.person, 'Ana'), '/results?person=Ana');
+    expect(searchLink(QuickKind.character, 'Meme'), '/results?character=Meme');
   });
 
   test('shortcuts toggle', () {

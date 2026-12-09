@@ -80,17 +80,76 @@ Map<String, dynamic> quickChanges(MediaItem m, QuickAction a) {
   };
 }
 
-/// Shortcuts offered for a file: subcategories at the category root; primary
-/// tags, people, characters and secondary tags inside a subcategory. Nothing outside a category.
-List<QuickAction> quickActions(MediaItem m, FolderSuggestions s) {
+/// The names a file has, as active shortcuts (tapping one removes it). The
+/// primary tag is left out: its folder chip (a move) stands for it.
+List<QuickAction> selectedActions(MediaItem m) {
+  final primary = m.primaryTag?.toLowerCase();
+  return [
+    for (final t in m.tags)
+      if (t.toLowerCase() != primary) QuickAction(QuickKind.tag, t),
+    for (final p in m.people) QuickAction(QuickKind.person, p),
+    for (final c in m.characters) QuickAction(QuickKind.character, c),
+  ];
+}
+
+/// Folder moves offered for a file: subcategories at the category root,
+/// primary tags (third-level folders) inside a subcategory. None outside a category.
+List<QuickAction> moveActions(MediaItem m, FolderSuggestions s) {
   if (m.category == null) return const [];
   if (m.subcategory == null) {
     return [for (final sc in s.subcategories) QuickAction(QuickKind.subcategory, sc.name)];
   }
-  return [
-    for (final p in s.primaryTags) QuickAction(QuickKind.primaryTag, p.name),
-    for (final p in s.people) QuickAction(QuickKind.person, p.name),
-    for (final c in s.characters) QuickAction(QuickKind.character, c.name),
-    for (final t in s.tags) QuickAction(QuickKind.tag, t.name),
-  ];
+  return [for (final p in s.primaryTags) QuickAction(QuickKind.primaryTag, p.name)];
+}
+
+/// Names matching [query] that the file does not have yet, for the quick-edit
+/// search box: tags, people and characters of the whole [library]. Names that
+/// start with the query come first, then those used in the file's folder
+/// ([folder]), then the most used. Only existing names: new ones are added in Edit.
+List<QuickAction> searchNames(String query, MediaItem m, FolderSuggestions folder, TagLists library, {int limit = 8}) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return const [];
+  final have = {...m.tags, ...m.people, ...m.characters}.map((v) => v.toLowerCase()).toSet();
+  final inFolder = {
+    for (final n in [...folder.people, ...folder.characters, ...folder.tags]) n.name.toLowerCase(),
+  };
+  final found = <String, (QuickAction, int)>{};
+  void add(QuickKind kind, List<NameCount> names) {
+    for (final n in names) {
+      final key = n.name.toLowerCase();
+      if (!key.contains(q) || have.contains(key) || found.containsKey(key)) continue;
+      found[key] = (QuickAction(kind, n.name), n.count);
+    }
+  }
+
+  // A name has one kind; if the lists disagree, people win, then characters.
+  add(QuickKind.person, [...folder.people, ...library.people]);
+  add(QuickKind.character, [...folder.characters, ...library.characters]);
+  add(QuickKind.tag, [...folder.tags, ...library.topics]);
+  final list = found.entries.toList()
+    ..sort((a, b) {
+      int rank(MapEntry<String, (QuickAction, int)> e) => (e.key.startsWith(q) ? 0 : 2) + (inFolder.contains(e.key) ? 0 : 1);
+      final byRank = rank(a).compareTo(rank(b));
+      if (byRank != 0) return byRank;
+      final byCount = b.value.$2.compareTo(a.value.$2);
+      return byCount != 0 ? byCount : a.key.compareTo(b.key);
+    });
+  return [for (final e in list.take(limit)) e.value.$1];
+}
+
+/// The names under a post, tags first: "#tag", "👤 person", "🎭 character".
+List<(QuickKind, String, String)> nameLabels(MediaItem m) => [
+  for (final t in m.tags) (QuickKind.tag, t, '#$t'),
+  for (final p in m.people) (QuickKind.person, p, '👤 $p'),
+  for (final c in m.characters) (QuickKind.character, c, '🎭 $c'),
+];
+
+/// Search results for one name (pushed over the current screen, with a back button).
+String searchLink(QuickKind kind, String name) {
+  final param = switch (kind) {
+    QuickKind.person => 'person',
+    QuickKind.character => 'character',
+    _ => 'tags',
+  };
+  return '/results?$param=${Uri.encodeQueryComponent(name)}';
 }

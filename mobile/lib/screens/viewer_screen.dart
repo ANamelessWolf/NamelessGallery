@@ -11,6 +11,7 @@ import '../core/api_client.dart';
 import '../core/edge_color.dart';
 import '../core/format.dart';
 import '../core/models.dart';
+import '../core/quick_classify.dart';
 import '../core/session.dart';
 import '../widgets/thumb.dart';
 import 'edit_details_screen.dart';
@@ -465,6 +466,13 @@ class _InfoSheetState extends State<_InfoSheet> {
     }, onError: (_) {});
   }
 
+  /// Closes the sheet and opens the name's search results over the viewer.
+  void _search(BuildContext context, QuickKind kind, String name) {
+    final router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    router.push(searchLink(kind, name));
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = widget.media;
@@ -495,30 +503,18 @@ class _InfoSheetState extends State<_InfoSheet> {
               runSpacing: 6,
               children: [
                 for (final t in m.tags)
-                  ActionChip(
-                    label: Text('#$t'),
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      context.go('/search?tags=${Uri.encodeComponent(t)}');
-                    },
-                  ),
+                  ActionChip(label: Text('#$t'), onPressed: () => _search(context, QuickKind.tag, t)),
                 for (final p in m.people)
                   ActionChip(
                     avatar: const Icon(Icons.person_outline, size: 16),
                     label: Text(p),
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      context.go('/search?person=${Uri.encodeComponent(p)}');
-                    },
+                    onPressed: () => _search(context, QuickKind.person, p),
                   ),
                 for (final c in m.characters)
                   ActionChip(
                     avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
                     label: Text(c),
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      context.go('/search?character=${Uri.encodeComponent(c)}');
-                    },
+                    onPressed: () => _search(context, QuickKind.character, c),
                   ),
               ],
             ),

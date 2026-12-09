@@ -57,6 +57,16 @@ GoRouter buildRouter(Session session) => GoRouter(
       path: '/p/:name',
       builder: (_, state) => ProfileScreen(name: state.pathParameters['name']!),
     ),
+    // Search results opened from a name (feed, viewer, people): pushed over the
+    // current screen, so its back button returns there.
+    GoRoute(
+      path: '/results',
+      builder: (_, state) => SearchScreen(
+        initialTags: _csv(state.uri.queryParameters['tags']),
+        initialPeople: _csv(state.uri.queryParameters['person']),
+        initialCharacters: _csv(state.uri.queryParameters['character']),
+      ),
+    ),
     GoRoute(path: '/people', builder: (_, _) => const PeopleScreen()),
     GoRoute(
       path: '/viewer',
