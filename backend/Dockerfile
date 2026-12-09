@@ -37,7 +37,7 @@ COPY --from=backend /src/backend/node_modules ./node_modules
 COPY --from=backend /src/backend/dist ./dist
 COPY --from=web /src/web/dist/web/browser ./web
 
-RUN mkdir -p /data/thumbs /data/geo && chown -R node:node /data
+RUN mkdir -p /data/thumbs /data/geo /data/characters && chown -R node:node /data
 USER node
 
 EXPOSE 3000

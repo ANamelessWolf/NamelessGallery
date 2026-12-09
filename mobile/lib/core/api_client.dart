@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import 'characters.dart';
 import 'models.dart';
 import 'organize.dart';
 import 'people.dart';
@@ -203,6 +204,24 @@ class ApiClient {
   Future<Person> linkPerson(String key, String? contactId) => _call(
     () => _dio.patch('/people/${Uri.encodeComponent(key)}', data: {'contactId': contactId}),
     (d) => Person.fromJson(d as Map<String, dynamic>),
+  );
+
+  /// Characters catalog, most used first.
+  Future<List<Character>> characters() => _call(
+    () => _dio.get('/characters'),
+    (d) => (d as List<dynamic>).map((e) => Character.fromJson(e as Map<String, dynamic>)).toList(),
+  );
+
+  /// Searches AniList through the server (cached there). Only [query] is sent.
+  Future<List<AnilistResult>> lookupCharacters(String query) => _call(
+    () => _dio.get('/characters/lookup', queryParameters: {'q': query}),
+    (d) => (d as List<dynamic>).map((e) => AnilistResult.fromJson(e as Map<String, dynamic>)).toList(),
+  );
+
+  /// Adds a character to the catalog; with [anilistId] the server saves its name and picture.
+  Future<Character> createCharacter({String? name, int? anilistId}) => _call(
+    () => _dio.post('/characters', data: {'name': ?name, 'anilistId': ?anilistId}),
+    (d) => Character.fromJson(d as Map<String, dynamic>),
   );
 
   /// Renames a tag or person in every photo (`PATCH /tags/:key`).

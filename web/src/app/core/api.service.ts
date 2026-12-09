@@ -24,6 +24,8 @@ import {
   FeedPeriod,
   TagKind,
   TagLists,
+  AnilistResult,
+  CharacterInfo,
 } from './models';
 
 export function toParams(values: Record<string, unknown>): HttpParams {
@@ -144,6 +146,20 @@ export class ApiService {
 
   tagList(): Observable<TagInfo[]> {
     return this.http.get<TagInfo[]>('/api/tags');
+  }
+
+  characters(): Observable<CharacterInfo[]> {
+    return this.http.get<CharacterInfo[]>('/api/characters');
+  }
+
+  /** AniList search through the server (cached there). Only the text is sent. */
+  lookupCharacters(q: string): Observable<AnilistResult[]> {
+    return this.http.get<AnilistResult[]>('/api/characters/lookup', { params: { q } });
+  }
+
+  /** Adds a character to the catalog; with an AniList id the server saves its name and picture. */
+  createCharacter(body: { name?: string; anilistId?: number }): Observable<CharacterInfo> {
+    return this.http.post<CharacterInfo>('/api/characters', body);
   }
 
   updateTag(key: string, patch: { name?: string; kind?: TagKind }, execute = false): Observable<PlanResult> {

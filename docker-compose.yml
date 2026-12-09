@@ -16,6 +16,7 @@ x-app-env: &app-env
   MEDIA_ROOTS: Main=/media/Main,Secondary=/media/Secondary,Videos=/media/Videos
   LIBRARY_ROOT: Main
   THUMBS_DIR: /data/thumbs
+  CHARACTERS_DIR: /data/characters
   GEO_DIR: /data/geo
   PAIRING_SECRET: ${PAIRING_SECRET:?PAIRING_SECRET is required}
   INBOX_FOLDERS: ${INBOX_FOLDERS:-Camera Roll}
@@ -72,6 +73,8 @@ services:
       - ${MEDIA_VIDEOS:-./empty}:/media/Videos:${MEDIA_MODE:-ro}
       # THUMBS_PATH (.env): host folder for thumbnails; empty = the Docker volume "thumbs".
       - ${THUMBS_PATH:-thumbs}:/data/thumbs
+      # CHARACTERS_PATH (.env): host folder for character pictures (AniList); empty = the Docker volume "characters".
+      - ${CHARACTERS_PATH:-characters}:/data/characters
       - geo:/data/geo
     depends_on:
       mongo:
@@ -118,4 +121,5 @@ volumes:
   mongo-data:
   redis-data:
   thumbs:
+  characters:
   geo:

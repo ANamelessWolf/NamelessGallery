@@ -270,3 +270,25 @@ export interface TagInfo {
   count: number;
   primaryCount: number;
 }
+
+/** A character of the catalog (GET /characters). */
+export interface CharacterInfo {
+  key: string;
+  name: string;
+  count: number;
+  anilistId: number | null;
+  nativeName: string | null;
+  series: string[];
+  imageUrl: string | null;
+}
+
+/** AniList search result (GET /characters/lookup). */
+export interface AnilistResult {
+  id: number;
+  name: string;
+  nativeName: string | null;
+  series: string[];
+  imageUrl: string | null;
+  /** Catalog name when it is already one of yours. */
+  inCatalog: string | null;
+}

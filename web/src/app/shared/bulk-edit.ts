@@ -3,11 +3,11 @@ import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnInit, i
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { catchError, forkJoin, map, Observable, of, Subscription, switchMap } from 'rxjs';
 import { ApiService } from '../core/api.service';
-import { OperationDetail, Plan } from '../core/models';
+import { AnilistResult, OperationDetail, Plan } from '../core/models';
 import { watchOperation } from '../core/operation-watch';
-import { BulkForm, buildChanges, emptyBulkForm } from './bulk-edit.model';
+import { BulkForm, buildChanges, emptyBulkForm, splitList } from './bulk-edit.model';
 import { PlanView } from './plan-view';
 
 export function errorMessage(err: unknown): string {
@@ -45,7 +45,17 @@ export function errorMessage(err: unknown): string {
             <label>Remove tags <input name="removeTags" [(ngModel)]="form.removeTags" list="bulk-topics" /></label>
             <label>Add people <input name="addPeople" [(ngModel)]="form.addPeople" placeholder="Ana" list="bulk-people" /></label>
             <label>Remove people <input name="removePeople" [(ngModel)]="form.removePeople" list="bulk-people" /></label>
-            <label>Add characters <input name="addCharacters" [(ngModel)]="form.addCharacters" placeholder="Asuka Langley" list="bulk-characters" /></label>
+            <label>
+              Add characters
+              <input
+                name="addCharacters"
+                [(ngModel)]="form.addCharacters"
+                (ngModelChange)="lookupCharacter($event)"
+                placeholder="Asuka Langley (searches AniList too)"
+                list="bulk-characters-add"
+                autocomplete="off"
+              />
+            </label>
             <label>Remove characters <input name="removeCharacters" [(ngModel)]="form.removeCharacters" list="bulk-characters" /></label>
           </fieldset>
 
@@ -171,6 +181,16 @@ export function errorMessage(err: unknown): string {
           <option [value]="c.name"></option>
         }
       </datalist>
+      <datalist id="bulk-characters-add">
+        @for (c of tags().characters; track c.name) {
+          <option [value]="withPrefix(c.name)"></option>
+        }
+        @for (r of anilist(); track r.id) {
+          @if (!r.inCatalog) {
+            <option [value]="withPrefix(r.name)">{{ r.series[0] ?? 'AniList' }}</option>
+          }
+        }
+      </datalist>
       <datalist id="bulk-categories">
         @for (c of categories(); track c.name) {
           <option [value]="c.name"></option>
@@ -198,8 +218,19 @@ export class BulkEdit implements OnInit {
   readonly busy = signal(false);
   private watch?: Subscription;
 
+  /** AniList suggestions for the last name typed in "Add characters". */
+  readonly anilist = signal<AnilistResult[]>([]);
+  /** Every AniList result seen, by lower-case name: picked ones join the catalog on preview. */
+  private readonly seen = new Map<string, AnilistResult>();
+  private lookupTimer?: ReturnType<typeof setTimeout>;
+  private lookupSub?: Subscription;
+
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.watch?.unsubscribe());
+    inject(DestroyRef).onDestroy(() => {
+      this.watch?.unsubscribe();
+      this.lookupSub?.unsubscribe();
+      clearTimeout(this.lookupTimer);
+    });
   }
 
   ngOnInit(): void {
@@ -215,12 +246,46 @@ export class BulkEdit implements OnInit {
     return op.steps.filter((s) => s.status === 'done').length;
   }
 
+  /** "a, b, as" -> "a, b, " so a suggestion completes the last name only. */
+  withPrefix(name: string): string {
+    const parts = this.form.addCharacters.split(',');
+    parts.pop();
+    return [...parts.map((p) => p.trim()).filter(Boolean), name].join(', ');
+  }
+
+  lookupCharacter(value: string): void {
+    clearTimeout(this.lookupTimer);
+    const last = value.split(',').pop()!.trim();
+    if (last.length < 2 || this.seen.has(last.toLowerCase())) return;
+    this.lookupTimer = setTimeout(() => {
+      this.lookupSub?.unsubscribe();
+      this.lookupSub = this.api.lookupCharacters(last).subscribe({
+        next: (results) => {
+          for (const r of results) this.seen.set(r.name.toLowerCase(), r);
+          this.anilist.set(results);
+        },
+        error: () => this.anilist.set([]),
+      });
+    }, 450);
+  }
+
+  /** Characters picked from AniList join the catalog (name and picture) before planning. */
+  private saveAnilistPicks(): Observable<void> {
+    const picks = splitList(this.form.addCharacters)
+      .map((name) => this.seen.get(name.toLowerCase()))
+      .filter((r): r is AnilistResult => !!r && !r.inCatalog);
+    if (!picks.length) return of(undefined);
+    return forkJoin(picks.map((r) => this.api.createCharacter({ anilistId: r.id }).pipe(catchError(() => of(null))))).pipe(
+      map(() => undefined),
+    );
+  }
+
   preview(): void {
     const { changes, errors } = buildChanges(this.form);
     this.errors.set(errors);
     if (errors.length) return;
     this.busy.set(true);
-    this.api.bulkEdit(this.ids(), changes).subscribe({
+    this.saveAnilistPicks().pipe(switchMap(() => this.api.bulkEdit(this.ids(), changes))).subscribe({
       next: (r) => {
         this.plan.set(r.plan);
         this.busy.set(false);

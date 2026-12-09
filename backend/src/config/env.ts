@@ -40,6 +40,8 @@ const EnvSchema = z.object({
   MEDIA_ROOTS: z.string().default('Main=/media/Main').transform(parseRoots),
   LIBRARY_ROOT: z.string().default('Main'),
   THUMBS_DIR: z.string().default('/data/thumbs'),
+  /** Character pictures downloaded from AniList. */
+  CHARACTERS_DIR: z.string().default('/data/characters'),
   WEB_DIR: z.string().optional(),
   PAIRING_SECRET: z.string().min(8, 'PAIRING_SECRET must be at least 8 characters'),
   INBOX_FOLDERS: z.string().default('Camera Roll').transform(csv),
@@ -63,6 +65,7 @@ export type AppConfig = {
   /** Name of the root that holds the organized library (categories). */
   libraryRoot: string;
   thumbsDir: string;
+  charactersDir: string;
   webDir?: string;
   pairingSecret: string;
   inboxFolders: string[];
@@ -95,6 +98,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     roots: e.MEDIA_ROOTS,
     libraryRoot: e.LIBRARY_ROOT,
     thumbsDir: e.THUMBS_DIR,
+    charactersDir: e.CHARACTERS_DIR,
     webDir: e.WEB_DIR,
     pairingSecret: e.PAIRING_SECRET,
     inboxFolders: e.INBOX_FOLDERS,

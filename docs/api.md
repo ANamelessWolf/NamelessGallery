@@ -66,6 +66,17 @@ Every write is a **preview unless `dryRun=false`** is sent. Previews work with `
 
 Plan: `{ kind, summary, writable, counts { total, moves, metadata, skipped }, warnings[], items[] }`; each item has `mediaId, name, from {root,path}, to {root,path} | null, metadata { before, after } | null, skipped, warnings[]`. `operationId` is `null` for previews and when nothing would change.
 
+## Characters
+
+Characters are tags of kind `character` (`lr:hierarchicalSubject` `Characters|Name`). The catalog can be filled from [AniList](https://anilist.co) (public GraphQL API, no key): the server sends AniList only the typed text or a character id, caches searches for a day, and keeps the picture of each picked character in `CHARACTERS_PATH`. Nothing about the library is sent.
+
+| Method | Path | Body / query | Description |
+| --- | --- | --- | --- |
+| GET | `/characters` | | Catalog, most used first: `{ key, name, count, anilistId, nativeName, series, imageUrl }` |
+| GET | `/characters/lookup?q=` | `q` (2–100 chars) | AniList search: `{ id, name, nativeName, alternative, imageUrl (AniList CDN), series, favourites, inCatalog }`. `502` when AniList is unreachable or rate-limited |
+| POST | `/characters` | `{ name?, anilistId? }` | Adds a character to the catalog (no file changes). With `anilistId` the name, series and picture come from AniList; an entry already linked to that id is returned. `409` if the name is a topic or a person |
+| GET | `/characters/:key/image` | | Saved picture |
+
 ## People
 
 People are person tags (`PersonInImage`). Each one can be linked to a phone contact: the Android app sends the phone's contacts, which Android keeps in sync with Google. Only the index changes here; renaming a person in the photos is `PATCH /tags/:key` (preview, operation, undo).
