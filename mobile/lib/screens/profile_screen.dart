@@ -62,7 +62,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
   }
 
   /// Grid or feed (posts with quick classification); remembered for the session.
-  static bool _feedView = false;
+  static GridLayout _layout = GridLayout.grid;
 
   late final ApiClient _api = context.read<ApiClient>();
   late Future<CategoryProfile> _profile = _api.category(widget.name);
@@ -122,7 +122,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
 
   @override
   Widget build(BuildContext context) {
-    final grid = !_feedView;
+    final grid = _layout.isGrid;
     return PopScope(
       // Back while selecting leaves selection mode.
       canPop: !selecting,
@@ -136,12 +136,12 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
                 title: Text(widget.name),
                 actions: [
                   if (grid) selectButton(),
-                  IconButton(
-                    tooltip: _feedView ? 'Grid view' : 'Feed view',
-                    icon: Icon(_feedView ? Icons.grid_view : Icons.view_agenda_outlined),
+                  GridLayout.toggle(
+                    current: _layout,
                     onPressed: () => setState(() {
-                      _feedView = !_feedView;
-                      selected = null;
+                      _layout = _layout.next;
+                      // Selecting stays from grid to bento; the feed has no selection.
+                      if (!_layout.isGrid) selected = null;
                     }),
                   ),
                 ],
@@ -170,7 +170,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
                     },
                   ),
                 ),
-                if (_feedView)
+                if (_layout == GridLayout.feed)
                   SliverList.builder(
                     itemCount: _list.items.length,
                     itemBuilder: (context, i) {
@@ -191,6 +191,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
                 else
                   SliverMediaGrid(
                     items: _list.items,
+                    bento: _layout == GridLayout.bento,
                     selected: selected,
                     onTap: (i) => selecting ? toggleSelected(_list.items[i]) : _open(i),
                   ),
@@ -308,7 +309,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
                   _tags.clear();
                   _person = null;
                   _character = null;
-                  _feedView = true;
+                  _layout = GridLayout.feed;
                 }
               }),
             ),
@@ -322,7 +323,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
               onSelected: (on) => _apply(() {
                 _duplicates = on;
                 // The grid, to select the copies and delete them.
-                if (on) _feedView = false;
+                if (on && !_layout.isGrid) _layout = GridLayout.grid;
               }),
             ),
           ),
@@ -351,7 +352,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
                 if (on) {
                   _person = null;
                   _character = null;
-                  _feedView = true;
+                  _layout = GridLayout.feed;
                 }
               }),
             ),

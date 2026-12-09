@@ -35,7 +35,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
   void groupEdited() => _list.reset();
 
   /// Grid or feed (posts with quick classification); remembered for the session.
-  static bool _feedView = false;
+  static GridLayout _layout = GridLayout.grid;
 
   late final ApiClient _api = context.read<ApiClient>();
   final _text = TextEditingController();
@@ -142,7 +142,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
     final dateText = f.from == null
         ? 'Any date'
         : '${DateFormat.yMMMd().format(f.from!)} – ${DateFormat.yMMMd().format(f.to!)}';
-    final grid = !_feedView;
+    final grid = _layout.isGrid;
     return PopScope(
       // Back while selecting leaves selection mode.
       canPop: !selecting,
@@ -161,12 +161,12 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
                 ),
                 actions: [
                   if (grid && _list.items.isNotEmpty) selectButton(),
-                  IconButton(
-                    tooltip: _feedView ? 'Grid view' : 'Feed view',
-                    icon: Icon(_feedView ? Icons.grid_view : Icons.view_agenda_outlined),
+                  GridLayout.toggle(
+                    current: _layout,
                     onPressed: () => setState(() {
-                      _feedView = !_feedView;
-                      selected = null;
+                      _layout = _layout.next;
+                      // Selecting stays from grid to bento; the feed has no selection.
+                      if (!_layout.isGrid) selected = null;
                     }),
                   ),
                   if (!f.isEmpty)
@@ -306,7 +306,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
                   child: Center(child: Text('Pick a filter or type to search.')),
                 )
               else ...[
-                if (_feedView)
+                if (_layout == GridLayout.feed)
                   SliverList.builder(
                     itemCount: _list.items.length,
                     itemBuilder: (context, i) {
@@ -327,6 +327,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
                 else
                   SliverMediaGrid(
                     items: _list.items,
+                    bento: _layout == GridLayout.bento,
                     selected: selected,
                     onTap: (i) => selecting ? toggleSelected(_list.items[i]) : _open(i),
                   ),
