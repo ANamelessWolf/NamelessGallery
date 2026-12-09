@@ -27,6 +27,7 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
   final _categoryFocus = FocusNode();
   final _subcategoryFocus = FocusNode();
   TextEditingController? _tagInput;
+  FocusNode? _tagFocus;
 
   List<String> _topics = [];
   List<String> _categories = [];
@@ -86,8 +87,29 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     _tagInput?.clear();
   }
 
+  /// Pickers open over this screen; when they close, Flutter gives focus back
+  /// to the last field (the tag box), which opens the keyboard. Keep it closed.
+  /// The text fields cannot take focus until the sheet's closing animation is over.
+  Future<T?> _withoutFocus<T>(Future<T?> Function() pick) async {
+    final fields = [?_tagFocus, _categoryFocus, _subcategoryFocus];
+    FocusManager.instance.primaryFocus?.unfocus();
+    for (final f in fields) {
+      f.canRequestFocus = false;
+    }
+    try {
+      return await pick();
+    } finally {
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (!mounted) return;
+        for (final f in fields) {
+          f.canRequestFocus = true;
+        }
+      });
+    }
+  }
+
   Future<void> _addPerson() async {
-    final name = await pickPerson(context, exclude: _people.toSet());
+    final name = await _withoutFocus(() => pickPerson(context, exclude: _people.toSet()));
     if (name == null || !mounted) return;
     if (_people.any((p) => p.toLowerCase() == name.toLowerCase())) return;
     setState(() {
@@ -99,7 +121,7 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
   }
 
   Future<void> _addCharacter() async {
-    final name = await pickCharacter(context, exclude: _characters.toSet());
+    final name = await _withoutFocus(() => pickCharacter(context, exclude: _characters.toSet()));
     if (name == null || !mounted) return;
     if (_characters.any((c) => c.toLowerCase() == name.toLowerCase())) return;
     setState(() {
@@ -129,6 +151,7 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
   );
 
   Future<void> _save() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final pending = _tagInput?.text.trim() ?? '';
     if (pending.isNotEmpty) _addTags(pending);
     final changes = _changes;
@@ -183,6 +206,7 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
             onSelected: _addTags,
             fieldViewBuilder: (context, controller, focus, onSubmit) {
               _tagInput = controller;
+              _tagFocus = focus;
               return TextField(
                 controller: controller,
                 focusNode: focus,
