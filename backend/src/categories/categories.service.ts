@@ -104,7 +104,8 @@ export class CategoriesService {
             cover: { $first: '$$ROOT' },
           },
         },
-        { $sort: { latestAt: -1 } },
+        // Highlights: most media first; ties by the newest.
+        { $sort: { count: -1, latestAt: -1 } },
       ]),
       this.media.aggregate([
         { $match: match },
