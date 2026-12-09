@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import 'characters.dart';
+import 'media_events.dart';
 import 'models.dart';
 import 'organize.dart';
 import 'people.dart';
@@ -118,12 +120,21 @@ class ApiClient {
 
   final Map<String, Future<FolderSuggestions>> _suggestions = {};
 
+  /// Names added to files of a folder in this session, newest first. They are
+  /// offered right away, even when the server's top list leaves them out.
+  final Map<String, ({List<String> people, List<String> characters, List<String> tags})> _recent = {};
+
+  /// Bumped when suggestions may have changed (after an edit); posts reload theirs.
+  final suggestionsVersion = ValueNotifier<int>(0);
+
+  static String _folderKey(String? category, String? sub) => '$category|${sub ?? ''}';
+
   /// Shortcuts for files in `category` (sub null) or `category/sub`. Cached for the session.
   Future<FolderSuggestions> suggestions(String category, String? sub) {
-    final key = '$category|${sub ?? ''}';
+    final key = _folderKey(category, sub);
     return _suggestions[key] ??= _call(
       () => _dio.get('/categories/${Uri.encodeComponent(category)}/suggestions', queryParameters: {'sub': ?sub}),
-      (d) => FolderSuggestions.fromJson(d as Map<String, dynamic>),
+      (d) => _withRecent(key, sub, FolderSuggestions.fromJson(d as Map<String, dynamic>)),
     ).catchError((Object e) {
       _suggestions.remove(key);
       throw e;
@@ -132,6 +143,60 @@ class ApiClient {
 
   /// New suggestions next time (after pull to refresh).
   void clearSuggestions() => _suggestions.clear();
+
+  /// Call after a file was edited and fetched again: remembers the names it
+  /// gained for its folder's suggestions, refreshes the folders involved and
+  /// tells open lists (see media_events.dart).
+  void mediaEdited(MediaItem before, MediaItem after) {
+    final change = MediaChange(before, after);
+    if (after.category != null && after.subcategory != null) {
+      final key = _folderKey(after.category, after.subcategory);
+      final old = _recent[key] ?? (people: <String>[], characters: <String>[], tags: <String>[]);
+      _recent[key] = (
+        people: _front(change.addedPeople, old.people),
+        characters: _front(change.addedCharacters, old.characters),
+        tags: _front(change.addedTags, old.tags),
+      );
+    }
+    for (final key in {
+      _folderKey(before.category, before.subcategory),
+      _folderKey(after.category, after.subcategory),
+      _folderKey(before.category, null),
+      _folderKey(after.category, null),
+    }) {
+      _suggestions.remove(key);
+    }
+    suggestionsVersion.value++;
+    mediaChanges.value = change;
+  }
+
+  static List<String> _front(List<String> added, List<String> list) {
+    final keys = added.map((v) => v.toLowerCase()).toSet();
+    return [...added, ...list.where((v) => !keys.contains(v.toLowerCase()))];
+  }
+
+  FolderSuggestions _withRecent(String key, String? sub, FolderSuggestions s) {
+    final recent = _recent[key];
+    if (recent == null) return s;
+    // Folder names are offered as moves, not again as names (as on the server).
+    final folders = {?sub?.toLowerCase(), ...s.primaryTags.map((p) => p.name.toLowerCase())};
+    List<NameCount> merge(List<String> names, List<NameCount> list) {
+      final have = list.map((n) => n.name.toLowerCase()).toSet();
+      final extra = [
+        for (final n in names)
+          if (!have.contains(n.toLowerCase()) && !folders.contains(n.toLowerCase())) NameCount(n, 1),
+      ];
+      return [...extra, ...list];
+    }
+
+    return FolderSuggestions(
+      subcategories: s.subcategories,
+      primaryTags: s.primaryTags,
+      people: merge(recent.people, s.people),
+      characters: merge(recent.characters, s.characters),
+      tags: merge(recent.tags, s.tags),
+    );
+  }
 
   Future<CategoryProfile> category(String name) => _call(
     () => _dio.get('/categories/${Uri.encodeComponent(name)}'),

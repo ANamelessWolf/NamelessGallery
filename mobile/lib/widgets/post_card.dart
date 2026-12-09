@@ -29,9 +29,24 @@ class _PostCardState extends State<PostCard> {
   /// Shortcut being applied (spinner on its chip); others wait until it is done.
   QuickAction? _running;
 
+  late final ApiClient _api = context.read<ApiClient>();
+
   @override
   void initState() {
     super.initState();
+    _loadSuggestions();
+    _api.suggestionsVersion.addListener(_suggestionsChanged);
+  }
+
+  @override
+  void dispose() {
+    _api.suggestionsVersion.removeListener(_suggestionsChanged);
+    super.dispose();
+  }
+
+  /// Another post (or the viewer) edited a file: names added there are offered here too.
+  void _suggestionsChanged() {
+    _suggestionsFor = null;
     _loadSuggestions();
   }
 
@@ -54,7 +69,7 @@ class _PostCardState extends State<PostCard> {
       return;
     }
     try {
-      final s = await context.read<ApiClient>().suggestions(m.category!, m.subcategory);
+      final s = await _api.suggestions(m.category!, m.subcategory);
       if (mounted && _suggestionsFor == key) setState(() => _suggestions = s);
     } catch (_) {
       // Shortcuts are optional.
@@ -63,8 +78,9 @@ class _PostCardState extends State<PostCard> {
 
   Future<void> _apply(QuickAction action) async {
     if (_running != null) return;
-    final api = context.read<ApiClient>();
+    final api = _api;
     final messenger = ScaffoldMessenger.of(context);
+    final before = _media;
     setState(() => _running = action);
     try {
       final result = await api.bulkEdit([_media.id], quickChanges(_media, action), dryRun: false);
@@ -79,7 +95,8 @@ class _PostCardState extends State<PostCard> {
       if (!mounted) return;
       setState(() => _media = fresh);
       widget.onChanged(fresh);
-      _loadSuggestions();
+      // Last: a list may drop this post (moved to another subcategory).
+      api.mediaEdited(before, fresh);
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('$e')));
     } finally {

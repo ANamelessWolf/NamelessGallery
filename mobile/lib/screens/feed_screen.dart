@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
 import '../core/home_signal.dart';
+import '../core/media_events.dart';
 import '../core/models.dart';
 import '../core/paged_controller.dart';
 import '../widgets/media_grid.dart';
@@ -21,7 +22,25 @@ class FeedScreen extends StatefulWidget {
   State<FeedScreen> createState() => _FeedScreenState();
 }
 
-class _FeedScreenState extends State<FeedScreen> {
+class _FeedScreenState extends State<FeedScreen> with RemovesChangedMedia {
+  @override
+  PagedController<MediaItem> get mediaList => _list;
+
+  @override
+  String get location => '/';
+
+  /// A file moved to another category or subcategory leaves the feed: it is classified.
+  @override
+  bool shouldRemove(MediaChange change) => change.changedFolder;
+
+  @override
+  void onRemoved(List<MediaChange> removed) {
+    if (removed.length != 1) return;
+    final m = removed.single.after;
+    final to = [m.category ?? 'Not sorted', ?m.subcategory].join(' / ');
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Moved to $to')));
+  }
+
   String? _seed;
   String? _period;
   final _scroll = ScrollController();

@@ -148,9 +148,12 @@ class _ViewerScreenState extends State<ViewerScreen> {
   /// Fetches the item again after an edit (tags, folder and path may have changed).
   Future<void> _reload(MediaItem m) async {
     try {
-      final fresh = await context.read<ApiClient>().item(m.id);
+      final api = context.read<ApiClient>();
+      final fresh = await api.item(m.id);
       final i = _items.indexWhere((e) => e.id == m.id);
       if (i >= 0 && mounted) setState(() => _items[i] = fresh);
+      // Lists below update when the viewer closes; suggestions right away.
+      api.mediaEdited(m, fresh);
     } catch (_) {
       // The list keeps the old values until it is refreshed.
     }

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
+import '../core/media_events.dart';
 import '../core/models.dart';
 import '../core/paged_controller.dart';
 import '../widgets/media_grid.dart';
@@ -19,7 +20,21 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia {
+  @override
+  PagedController<MediaItem> get mediaList => _list;
+
+  @override
+  String get location => '/p/${widget.name}';
+
+  /// A file that left this category, or the highlight being shown, leaves the list.
+  @override
+  bool shouldRemove(MediaChange change) {
+    final m = change.after;
+    if ((m.category ?? '').toLowerCase() != widget.name.toLowerCase()) return true;
+    return _sub != null && (m.subcategory ?? '').toLowerCase() != _sub!.toLowerCase();
+  }
+
   /// Grid or feed (posts with quick classification); remembered for the session.
   static bool _feedView = false;
 
