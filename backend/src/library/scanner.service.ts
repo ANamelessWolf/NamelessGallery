@@ -52,6 +52,14 @@ export class ScannerService {
   private readonly logger = new Logger(ScannerService.name);
   private running: Promise<ScanReport> | null = null;
   private personKeys = new Set<string>();
+  private characterKeys = new Set<string>();
+
+  /** People and characters declared in the tag catalog (folder and tag rules depend on them). */
+  private async loadKinds() {
+    const docs = await this.tagModel.find({ kind: { $in: ['person', 'character'] } }, { key: 1, kind: 1 }).lean();
+    this.personKeys = new Set(docs.filter((d) => d.kind === 'person').map((d) => d.key));
+    this.characterKeys = new Set(docs.filter((d) => d.kind === 'character').map((d) => d.key));
+  }
 
   constructor(
     @InjectModel(Media.name) private readonly media: Model<Media>,
@@ -91,11 +99,12 @@ export class ScannerService {
       needThumbs: [],
     };
     // Rule: a person can never be the primary (folder) tag.
-    this.personKeys = new Set((await this.tagModel.find({ kind: 'person' }, { key: 1 }).lean()).map((t) => t.key));
+    await this.loadKinds();
     const tooDeep = new Set<string>();
     const thirdLevelFolders = new Set<string>();
     const topicTags = new Map<string, string>();
     const peopleTags = new Map<string, string>();
+    const characterTags = new Map<string, string>();
 
     for (const root of roots) {
       const rootPath = this.library.rootPath(root);
@@ -121,6 +130,7 @@ export class ScannerService {
           if (result.needThumbs) report.needThumbs.push(result.id);
           for (const t of result.tags) topicTags.set(t.toLowerCase(), t);
           for (const p of result.people) peopleTags.set(p.toLowerCase(), p);
+          for (const c of result.characters) characterTags.set(c.toLowerCase(), c);
         } catch (err) {
           this.pushError(report, `${root}/${relPath}`, (err as Error).message);
         }
@@ -143,7 +153,7 @@ export class ScannerService {
     if (gone.length) await this.media.updateMany({ _id: { $in: gone } }, { $set: { missing: true } });
     report.counts.missing = gone.length;
 
-    await this.upsertTags(topicTags, peopleTags);
+    await this.upsertTags(topicTags, peopleTags, characterTags);
 
     const personKeys = new Set(
       (await this.tagModel.find({ kind: 'person' }, { key: 1 }).lean()).map((t) => t.key),
@@ -214,6 +224,7 @@ export class ScannerService {
     needThumbs: boolean;
     tags: string[];
     people: string[];
+    characters: string[];
   }> {
     const st = await stat(absPath);
     const existing = await this.media.findOne({ root, path: relPath }).lean();
@@ -225,6 +236,7 @@ export class ScannerService {
         needThumbs: !existing.thumbsReady && !existing.thumbError,
         tags: existing.tags,
         people: existing.people,
+        characters: existing.characters ?? [],
       };
     }
 
@@ -246,6 +258,7 @@ export class ScannerService {
         needThumbs: hashChanged || !existing.thumbsReady,
         tags: fields.tags,
         people: fields.people,
+        characters: fields.characters,
       };
     }
 
@@ -261,12 +274,20 @@ export class ScannerService {
         needThumbs: !candidate.thumbsReady,
         tags: fields.tags,
         people: fields.people,
+        characters: fields.characters,
       };
     }
 
     const _id = new Types.ObjectId();
     await this.media.create({ _id, ...fields, shuffleKey: Math.random(), thumbsReady: false });
-    return { id: String(_id), outcome: 'added', needThumbs: true, tags: fields.tags, people: fields.people };
+    return {
+      id: String(_id),
+      outcome: 'added',
+      needThumbs: true,
+      tags: fields.tags,
+      people: fields.people,
+      characters: fields.characters,
+    };
   }
 
   /**
@@ -276,7 +297,7 @@ export class ScannerService {
   async refreshFile(id: string, root: string, relPath: string): Promise<{ hash: string }> {
     const doc = await this.media.findById(id).lean();
     if (!doc) throw new Error(`Media ${id} not found`);
-    this.personKeys = new Set((await this.tagModel.find({ kind: 'person' }, { key: 1 }).lean()).map((t) => t.key));
+    await this.loadKinds();
     const absPath = this.library.absPath(root, relPath);
     const st = await stat(absPath);
     const type = mediaTypeOf(absPath) as MediaType;
@@ -291,13 +312,14 @@ export class ScannerService {
     await this.upsertTags(
       new Map(fields.tags.map((t) => [t.toLowerCase(), t])),
       new Map(fields.people.map((p) => [p.toLowerCase(), p])),
+      new Map(fields.characters.map((c) => [c.toLowerCase(), c])),
     );
     return { hash };
   }
 
   /** Indexes a file NamelessGallery just created (editor). Returns its id and hash. */
   async indexNewFile(root: string, relPath: string): Promise<{ id: string; hash: string }> {
-    this.personKeys = new Set((await this.tagModel.find({ kind: 'person' }, { key: 1 }).lean()).map((t) => t.key));
+    await this.loadKinds();
     const absPath = this.library.absPath(root, relPath);
     await this.media.deleteMany({ root, path: relPath, missing: true });
     const result = await this.indexFile(root, relPath, absPath, '', true);
@@ -326,6 +348,10 @@ export class ScannerService {
   ) {
     const placement = this.library.placement(root, relPath);
     const primaryTag = primaryTagFor(placement.primaryTag, meta.people, this.personKeys);
+    // A folder named after a character is the primary tag and stays a character.
+    const characterFolder =
+      primaryTag != null &&
+      (this.characterKeys.has(primaryTag.toLowerCase()) || meta.characters.some((c) => c.toLowerCase() === primaryTag.toLowerCase()));
     return {
       root,
       path: relPath,
@@ -334,8 +360,11 @@ export class ScannerService {
       category: placement.category,
       subcategory: placement.subcategory,
       primaryTag,
-      tags: orderTags(meta.tags, primaryTag),
+      tags: characterFolder
+        ? meta.tags.filter((t) => t.toLowerCase() !== primaryTag.toLowerCase())
+        : orderTags(meta.tags, primaryTag),
       people: meta.people,
+      characters: characterFolder ? orderTags(meta.characters, primaryTag) : meta.characters,
       description: meta.description,
       rating: meta.rating,
       favorite: isFavorite(meta.rating),
@@ -360,13 +389,18 @@ export class ScannerService {
     };
   }
 
-  private async upsertTags(topics: Map<string, string>, people: Map<string, string>) {
+  private async upsertTags(topics: Map<string, string>, people: Map<string, string>, characters = new Map<string, string>()) {
     const ops = [
       ...[...people].map(([key, name]) => ({
         updateOne: { filter: { key }, update: { $setOnInsert: { key, name }, $set: { kind: 'person' } }, upsert: true },
       })),
-      ...[...topics]
+      ...[...characters]
         .filter(([key]) => !people.has(key))
+        .map(([key, name]) => ({
+          updateOne: { filter: { key }, update: { $setOnInsert: { key, name }, $set: { kind: 'character' } }, upsert: true },
+        })),
+      ...[...topics]
+        .filter(([key]) => !people.has(key) && !characters.has(key))
         .map(([key, name]) => ({
           updateOne: { filter: { key }, update: { $setOnInsert: { key, name, kind: 'topic' } }, upsert: true },
         })),

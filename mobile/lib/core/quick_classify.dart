@@ -5,7 +5,13 @@ library;
 import 'models.dart';
 
 class FolderSuggestions {
-  FolderSuggestions({required this.subcategories, required this.primaryTags, required this.people, required this.tags});
+  FolderSuggestions({
+    required this.subcategories,
+    required this.primaryTags,
+    required this.people,
+    this.characters = const [],
+    required this.tags,
+  });
   factory FolderSuggestions.fromJson(Map<String, dynamic> j) {
     List<NameCount> list(String k) =>
         (j[k] as List<dynamic>? ?? const []).map((e) => NameCount.fromJson(e as Map<String, dynamic>)).toList();
@@ -13,6 +19,7 @@ class FolderSuggestions {
       subcategories: list('subcategories'),
       primaryTags: list('primaryTags'),
       people: list('people'),
+      characters: list('characters'),
       tags: list('tags'),
     );
   }
@@ -27,13 +34,16 @@ class FolderSuggestions {
   /// Subcategory: people used there (metadata).
   final List<NameCount> people;
 
+  /// Subcategory: characters used there (metadata).
+  final List<NameCount> characters;
+
   /// Subcategory: secondary tags used there (metadata).
   final List<NameCount> tags;
 
-  bool get isEmpty => subcategories.isEmpty && primaryTags.isEmpty && people.isEmpty && tags.isEmpty;
+  bool get isEmpty => subcategories.isEmpty && primaryTags.isEmpty && people.isEmpty && characters.isEmpty && tags.isEmpty;
 }
 
-enum QuickKind { favorite, subcategory, primaryTag, person, tag }
+enum QuickKind { favorite, subcategory, primaryTag, person, character, tag }
 
 /// One shortcut on a post.
 class QuickAction {
@@ -50,6 +60,7 @@ bool isActive(MediaItem m, QuickAction a) => switch (a.kind) {
   QuickKind.subcategory => (m.subcategory ?? '').toLowerCase() == a.name.toLowerCase(),
   QuickKind.primaryTag => (m.primaryTag ?? '').toLowerCase() == a.name.toLowerCase(),
   QuickKind.person => _has(m.people, a.name),
+  QuickKind.character => _has(m.characters, a.name),
   QuickKind.tag => _has(m.tags, a.name),
 };
 
@@ -64,12 +75,13 @@ Map<String, dynamic> quickChanges(MediaItem m, QuickAction a) {
     },
     QuickKind.primaryTag => {'primaryTag': on ? null : a.name},
     QuickKind.person => on ? {'removePeople': [a.name]} : {'addPeople': [a.name]},
+    QuickKind.character => on ? {'removeCharacters': [a.name]} : {'addCharacters': [a.name]},
     QuickKind.tag => on ? {'removeTags': [a.name]} : {'addTags': [a.name]},
   };
 }
 
 /// Shortcuts offered for a file: subcategories at the category root; primary
-/// tags, people and secondary tags inside a subcategory. Nothing outside a category.
+/// tags, people, characters and secondary tags inside a subcategory. Nothing outside a category.
 List<QuickAction> quickActions(MediaItem m, FolderSuggestions s) {
   if (m.category == null) return const [];
   if (m.subcategory == null) {
@@ -78,6 +90,7 @@ List<QuickAction> quickActions(MediaItem m, FolderSuggestions s) {
   return [
     for (final p in s.primaryTags) QuickAction(QuickKind.primaryTag, p.name),
     for (final p in s.people) QuickAction(QuickKind.person, p.name),
+    for (final c in s.characters) QuickAction(QuickKind.character, c.name),
     for (final t in s.tags) QuickAction(QuickKind.tag, t.name),
   ];
 }

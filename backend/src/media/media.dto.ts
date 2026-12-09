@@ -14,6 +14,7 @@ export interface MediaDto {
   primaryTag: string | null;
   tags: string[];
   people: string[];
+  characters: string[];
   description: string | null;
   favorite: boolean;
   rating: number;
@@ -55,6 +56,7 @@ export function toMediaDto(doc: MediaLike): MediaDto {
     primaryTag: doc.primaryTag,
     tags: doc.tags ?? [],
     people: doc.people ?? [],
+    characters: doc.characters ?? [],
     description: doc.description,
     favorite: doc.favorite,
     rating: doc.rating,

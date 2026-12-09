@@ -33,6 +33,8 @@ export const mediaQuerySchema = z.object({
   tags: csvList,
   /** Comma separated; all must match. */
   person: csvList,
+  /** Comma separated; all must match. */
+  character: csvList,
   /** Free text: file name, description, place, tags. */
   q: z.string().trim().max(200).optional(),
   from: z.iso.datetime({ offset: true }).or(z.iso.date()).optional(),
@@ -70,6 +72,9 @@ export function buildMediaFilter(q: Omit<MediaQuery, 'cursor' | 'limit'>): Query
   if (q.sub) and.push({ subcategory: q.sub === NO_SUBCATEGORY ? null : q.sub });
   if (q.tags.length) and.push({ tags: { $all: q.tags.map((t) => new RegExp(`^${escapeRegex(t)}$`, 'i')) } });
   if (q.person.length) and.push({ people: { $all: q.person.map((p) => new RegExp(`^${escapeRegex(p)}$`, 'i')) } });
+  if (q.character?.length) {
+    and.push({ characters: { $all: q.character.map((c) => new RegExp(`^${escapeRegex(c)}$`, 'i')) } });
+  }
   if (q.type) and.push({ type: q.type });
   if (q.favorite != null) and.push({ favorite: q.favorite });
   if (q.inbox != null) and.push({ inbox: q.inbox });
@@ -90,7 +95,7 @@ export function buildMediaFilter(q: Omit<MediaQuery, 'cursor' | 'limit'>): Query
   }
   if (q.q) {
     const rx = new RegExp(escapeRegex(q.q), 'i');
-    and.push({ $or: [{ name: rx }, { description: rx }, { placeName: rx }, { tags: rx }, { people: rx }, { subcategory: rx }] });
+    and.push({ $or: [{ name: rx }, { description: rx }, { placeName: rx }, { tags: rx }, { people: rx }, { characters: rx }, { subcategory: rx }] });
   }
   if (q.bbox) and.push(bboxFilter(q.bbox));
   return and.length === 1 ? and[0] : { $and: and };

@@ -112,6 +112,9 @@ label {
   &.person {
     border-style: dashed;
   }
+  &.character {
+    border-style: dotted;
+  }
 }
 
 .tag {

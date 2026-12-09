@@ -28,9 +28,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _sub;
   final Set<String> _tags = {};
   String? _person;
+  String? _character;
   late final PagedController<MediaItem> _list = PagedController(_fetch)..addListener(() => setState(() {}));
 
-  MediaFilters get _filters => MediaFilters(category: widget.name, sub: _sub, tags: _tags.toList(), people: [?_person]);
+  MediaFilters get _filters => MediaFilters(
+    category: widget.name,
+    sub: _sub,
+    tags: _tags.toList(),
+    people: [?_person],
+    characters: [?_character],
+  );
 
   Future<PageResult<MediaItem>> _fetch(String? cursor) => _api.media(_filters, cursor: cursor);
 
@@ -176,7 +183,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ],
           ),
         ),
-        if (p.tags.isNotEmpty || p.people.isNotEmpty)
+        if (p.tags.isNotEmpty || p.people.isNotEmpty || p.characters.isNotEmpty)
           SizedBox(
             height: 48,
             child: ListView(
@@ -200,6 +207,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       label: Text(person.name),
                       selected: _person == person.name,
                       onSelected: (on) => _apply(() => _person = on ? person.name : null),
+                    ),
+                  ),
+                for (final c in p.characters)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: FilterChip(
+                      avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
+                      label: Text(c.name),
+                      selected: _character == c.name,
+                      onSelected: (on) => _apply(() => _character = on ? c.name : null),
                     ),
                   ),
               ],

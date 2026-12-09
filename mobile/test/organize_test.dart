@@ -55,6 +55,23 @@ void main() {
       });
     });
 
+    test('adds and removes characters', () {
+      final c = buildChanges(
+        beforeTags: const [],
+        afterTags: const [],
+        beforeCharacters: const ['Rei Ayanami'],
+        afterCharacters: const ['Asuka Langley'],
+        beforeCategory: null,
+        beforeSubcategory: null,
+        category: '',
+        subcategory: '',
+      );
+      expect(c, {
+        'addCharacters': ['Asuka Langley'],
+        'removeCharacters': ['Rei Ayanami'],
+      });
+    });
+
     test('an empty category means the unsorted folder and drops the subcategory', () {
       expect(changes(category: '', subcategory: 'Travels'), {
         'placement': {'category': null, 'subcategory': null},

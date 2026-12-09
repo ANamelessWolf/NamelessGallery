@@ -22,6 +22,8 @@ import {
   TagInfo,
   UserSettings,
   FeedPeriod,
+  TagKind,
+  TagLists,
 } from './models';
 
 export function toParams(values: Record<string, unknown>): HttpParams {
@@ -80,8 +82,8 @@ export class ApiService {
     return this.http.get<Media>(`/api/media/${id}`);
   }
 
-  tags(): Observable<{ topics: NameCount[]; people: NameCount[] }> {
-    return this.http.get<{ topics: NameCount[]; people: NameCount[] }>('/api/media/tags');
+  tags(): Observable<TagLists> {
+    return this.http.get<TagLists>('/api/media/tags');
   }
 
   mapClusters(bbox: string, zoom: number, filters: MediaFilters = {}): Observable<{ cellSize: number; clusters: MapCluster[] }> {
@@ -144,7 +146,7 @@ export class ApiService {
     return this.http.get<TagInfo[]>('/api/tags');
   }
 
-  updateTag(key: string, patch: { name?: string; kind?: 'topic' | 'person' }, execute = false): Observable<PlanResult> {
+  updateTag(key: string, patch: { name?: string; kind?: TagKind }, execute = false): Observable<PlanResult> {
     return this.http.patch<PlanResult>(`/api/tags/${encodeURIComponent(key)}`, patch, { params: { dryRun: String(!execute) } });
   }
 

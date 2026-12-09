@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nameless_gallery/core/models.dart';
 import 'package:nameless_gallery/core/quick_classify.dart';
 
-MediaItem media({String? category = 'Camera', String? sub, String? primary, List<String> tags = const [], List<String> people = const [], bool favorite = false}) =>
+MediaItem media({String? category = 'Camera', String? sub, String? primary, List<String> tags = const [], List<String> people = const [], List<String> characters = const [], bool favorite = false}) =>
     MediaItem.fromJson({
       'id': '1',
       'type': 'image',
@@ -14,6 +14,7 @@ MediaItem media({String? category = 'Camera', String? sub, String? primary, List
       'primaryTag': primary,
       'tags': tags,
       'people': people,
+      'characters': characters,
       'favorite': favorite,
       'thumbs': {'small': '', 'medium': '', 'large': ''},
       'fileUrl': '',
@@ -29,6 +30,9 @@ final suggestions = FolderSuggestions.fromJson({
   'people': [
     {'name': 'Ana', 'count': 3},
   ],
+  'characters': [
+    {'name': 'Asuka Langley', 'count': 4},
+  ],
   'tags': [
     {'name': 'Night', 'count': 2},
   ],
@@ -40,6 +44,7 @@ void main() {
     expect(quickActions(media(sub: 'Conciertos'), suggestions).map((a) => '${a.kind.name}:${a.name}'), [
       'primaryTag:Corona Capital 2023',
       'person:Ana',
+      'character:Asuka Langley',
       'tag:Night',
     ]);
     expect(quickActions(media(category: null), suggestions), isEmpty);
@@ -59,6 +64,13 @@ void main() {
     });
     expect(quickChanges(media(sub: 'C'), const QuickAction(QuickKind.tag, 'Night')), {
       'addTags': ['Night'],
+    });
+    const asuka = QuickAction(QuickKind.character, 'Asuka Langley');
+    expect(quickChanges(media(sub: 'C'), asuka), {
+      'addCharacters': ['Asuka Langley'],
+    });
+    expect(quickChanges(media(sub: 'C', characters: ['asuka langley']), asuka), {
+      'removeCharacters': ['Asuka Langley'],
     });
   });
 }

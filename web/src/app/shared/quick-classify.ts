@@ -18,11 +18,13 @@ export interface FolderSuggestions {
   primaryTags: NameCount[];
   /** Subcategory: people used there (metadata). */
   people: NameCount[];
+  /** Subcategory: characters used there (metadata). */
+  characters: NameCount[];
   /** Subcategory: secondary tags used there (metadata). */
   tags: NameCount[];
 }
 
-export type QuickKind = 'favorite' | 'subcategory' | 'primaryTag' | 'person' | 'tag';
+export type QuickKind = 'favorite' | 'subcategory' | 'primaryTag' | 'person' | 'character' | 'tag';
 
 export interface QuickAction {
   kind: QuickKind;
@@ -43,6 +45,8 @@ export function isActive(m: Media, a: QuickAction): boolean {
       return same(m.primaryTag, a.name);
     case 'person':
       return has(m.people, a.name);
+    case 'character':
+      return has(m.characters ?? [], a.name);
     case 'tag':
       return has(m.tags, a.name);
   }
@@ -60,18 +64,21 @@ export function quickChanges(m: Media, a: QuickAction): Changes {
       return { primaryTag: on ? null : a.name };
     case 'person':
       return on ? { removePeople: [a.name] } : { addPeople: [a.name] };
+    case 'character':
+      return on ? { removeCharacters: [a.name] } : { addCharacters: [a.name] };
     case 'tag':
       return on ? { removeTags: [a.name] } : { addTags: [a.name] };
   }
 }
 
-/** Subcategories at the category root; primary tags, people and tags inside a subcategory. */
+/** Subcategories at the category root; primary tags, people, characters and tags inside a subcategory. */
 export function quickActions(m: Media, s: FolderSuggestions | null): QuickAction[] {
   if (!m.category || !s) return [];
   if (!m.subcategory) return s.subcategories.map((x) => ({ kind: 'subcategory', name: x.name }));
   return [
     ...s.primaryTags.map((x) => ({ kind: 'primaryTag' as const, name: x.name })),
     ...s.people.map((x) => ({ kind: 'person' as const, name: x.name })),
+    ...(s.characters ?? []).map((x) => ({ kind: 'character' as const, name: x.name })),
     ...s.tags.map((x) => ({ kind: 'tag' as const, name: x.name })),
   ];
 }

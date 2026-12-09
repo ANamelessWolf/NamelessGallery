@@ -41,7 +41,7 @@ const importSchema = z.object({
 });
 
 const tagPatchSchema = z
-  .object({ name: tagNameSchema, kind: z.enum(['topic', 'person']) })
+  .object({ name: tagNameSchema, kind: z.enum(['topic', 'person', 'character']) })
   .partial()
   .refine((p) => p.name || p.kind, 'Nothing to change');
 

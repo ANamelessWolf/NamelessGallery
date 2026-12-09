@@ -510,7 +510,7 @@ class _InfoSheetState extends State<_InfoSheet> {
         Text(formatTakenAt(m), style: TextStyle(color: muted)),
         if (m.placeName != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('📍 ${m.placeName}')),
         if (m.description != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(m.description!)),
-        if (m.tags.isNotEmpty || m.people.isNotEmpty)
+        if (m.tags.isNotEmpty || m.people.isNotEmpty || m.characters.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Wrap(
@@ -532,6 +532,15 @@ class _InfoSheetState extends State<_InfoSheet> {
                     onPressed: () {
                       Navigator.of(context).pop();
                       context.go('/search?person=${Uri.encodeComponent(p)}');
+                    },
+                  ),
+                for (final c in m.characters)
+                  ActionChip(
+                    avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
+                    label: Text(c),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      context.go('/search?character=${Uri.encodeComponent(c)}');
                     },
                   ),
               ],

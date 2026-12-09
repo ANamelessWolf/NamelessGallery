@@ -26,6 +26,7 @@ class MediaItem {
     required this.primaryTag,
     required this.tags,
     required this.people,
+    this.characters = const [],
     required this.description,
     required this.favorite,
     required this.takenAt,
@@ -58,6 +59,7 @@ class MediaItem {
       primaryTag: j['primaryTag'] as String?,
       tags: _strings(j['tags']),
       people: _strings(j['people']),
+      characters: _strings(j['characters']),
       description: j['description'] as String?,
       favorite: j['favorite'] as bool? ?? false,
       takenAt: j['takenAt'] == null ? null : DateTime.parse(j['takenAt'] as String),
@@ -88,6 +90,9 @@ class MediaItem {
   final String? primaryTag;
   final List<String> tags;
   final List<String> people;
+
+  /// Animated / fictional characters (lr:hierarchicalSubject "Characters|Name").
+  final List<String> characters;
   final String? description;
   final bool favorite;
   final DateTime? takenAt;
@@ -173,8 +178,17 @@ class SubcategorySummary {
   final MediaItem? cover;
 }
 
+/// `GET /media/tags`: usage counts, most used first.
+typedef TagLists = ({List<NameCount> topics, List<NameCount> people, List<NameCount> characters});
+
 class CategoryProfile {
-  CategoryProfile({required this.category, required this.subcategories, required this.tags, required this.people});
+  CategoryProfile({
+    required this.category,
+    required this.subcategories,
+    required this.tags,
+    required this.people,
+    this.characters = const [],
+  });
   factory CategoryProfile.fromJson(Map<String, dynamic> j) => CategoryProfile(
     category: CategorySummary.fromJson(j['category'] as Map<String, dynamic>),
     subcategories: (j['subcategories'] as List<dynamic>)
@@ -182,11 +196,15 @@ class CategoryProfile {
         .toList(),
     tags: (j['tags'] as List<dynamic>).map((e) => NameCount.fromJson(e as Map<String, dynamic>)).toList(),
     people: (j['people'] as List<dynamic>).map((e) => NameCount.fromJson(e as Map<String, dynamic>)).toList(),
+    characters: ((j['characters'] as List<dynamic>?) ?? const [])
+        .map((e) => NameCount.fromJson(e as Map<String, dynamic>))
+        .toList(),
   );
   final CategorySummary category;
   final List<SubcategorySummary> subcategories;
   final List<NameCount> tags;
   final List<NameCount> people;
+  final List<NameCount> characters;
 }
 
 class MapCluster {
@@ -223,6 +241,7 @@ class MediaFilters {
     this.sub,
     this.tags = const [],
     this.people = const [],
+    this.characters = const [],
     this.q,
     this.from,
     this.to,
@@ -238,6 +257,7 @@ class MediaFilters {
   final String? sub;
   final List<String> tags;
   final List<String> people;
+  final List<String> characters;
   final String? q;
   final DateTime? from;
   final DateTime? to;
@@ -250,6 +270,7 @@ class MediaFilters {
       sub == null &&
       tags.isEmpty &&
       people.isEmpty &&
+      characters.isEmpty &&
       (q == null || q!.isEmpty) &&
       from == null &&
       to == null &&
@@ -265,6 +286,7 @@ class MediaFilters {
     if (sub != null) 'sub': sub,
     if (tags.isNotEmpty) 'tags': tags.join(','),
     if (people.isNotEmpty) 'person': people.join(','),
+    if (characters.isNotEmpty) 'character': characters.join(','),
     if (q != null && q!.isNotEmpty) 'q': q,
     if (from != null) 'from': _date(from!),
     if (to != null) 'to': _date(to!),
@@ -278,6 +300,7 @@ class MediaFilters {
     String? sub,
     List<String>? tags,
     List<String>? people,
+    List<String>? characters,
     String? q,
     DateTime? from,
     DateTime? to,
@@ -289,6 +312,7 @@ class MediaFilters {
     sub: clearSub ? null : (sub ?? this.sub),
     tags: tags ?? this.tags,
     people: people ?? this.people,
+    characters: characters ?? this.characters,
     q: q ?? this.q,
     from: from ?? this.from,
     to: to ?? this.to,

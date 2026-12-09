@@ -27,12 +27,14 @@ export interface SubcategorySummary {
  * Quick classification shortcuts for a file, from where it lives. Most used first.
  * - In the category itself: its subcategories (picking one moves the file there).
  * - In a subcategory: its primary tags (third-level folders; picking one moves
- *   the file there), and the people and secondary tags used in it (metadata only).
+ *   the file there), and the people, characters and secondary tags used in it
+ *   (metadata only).
  */
 export interface FolderSuggestions {
   subcategories: Array<{ name: string; count: number }>;
   primaryTags: Array<{ name: string; count: number }>;
   people: Array<{ name: string; count: number }>;
+  characters: Array<{ name: string; count: number }>;
   tags: Array<{ name: string; count: number }>;
 }
 
@@ -84,12 +86,13 @@ export class CategoriesService {
     subcategories: SubcategorySummary[];
     tags: Array<{ name: string; count: number }>;
     people: Array<{ name: string; count: number }>;
+    characters: Array<{ name: string; count: number }>;
   }> {
     const match = { ...this.baseMatch(), category: name };
     const [summary] = (await this.list()).filter((c) => c.name === name);
     if (!summary) throw new NotFoundException('Category not found');
 
-    const [subs, tags, people] = await Promise.all([
+    const [subs, tags, people, characters] = await Promise.all([
       this.media.aggregate([
         { $match: match },
         { $sort: { favorite: -1, takenAt: -1 } },
@@ -117,6 +120,13 @@ export class CategoriesService {
         { $sort: { count: -1, _id: 1 } },
         { $limit: 50 },
       ]),
+      this.media.aggregate([
+        { $match: match },
+        { $unwind: '$characters' },
+        { $group: { _id: '$characters', count: { $sum: 1 } } },
+        { $sort: { count: -1, _id: 1 } },
+        { $limit: 50 },
+      ]),
     ]);
 
     return {
@@ -129,15 +139,16 @@ export class CategoriesService {
       })),
       tags: tags.map((t) => ({ name: t._id, count: t.count })),
       people: people.map((p) => ({ name: p._id, count: p.count })),
+      characters: characters.map((c) => ({ name: c._id, count: c.count })),
     };
   }
 
   async suggestions(category: string, subcategory: string | null): Promise<FolderSuggestions> {
     const match = { ...this.baseMatch(), category };
-    const count = (field: '$tags' | '$people' | '$subcategory' | '$primaryTag', extra: Record<string, unknown>, limit = SUGGESTION_LIMIT + 1) =>
+    const count = (field: '$tags' | '$people' | '$characters' | '$subcategory' | '$primaryTag', extra: Record<string, unknown>, limit = SUGGESTION_LIMIT + 1) =>
       this.media.aggregate<{ _id: string; count: number }>([
         { $match: { ...match, ...extra } },
-        ...(field === '$tags' || field === '$people' ? [{ $unwind: field }] : []),
+        ...(field === '$tags' || field === '$people' || field === '$characters' ? [{ $unwind: field }] : []),
         { $group: { _id: field, count: { $sum: 1 } } },
         { $match: { _id: { $ne: null } } },
         { $sort: { count: -1, _id: 1 } },
@@ -150,17 +161,25 @@ export class CategoriesService {
         .map((r) => ({ name: r._id, count: r.count }));
 
     if (!subcategory) {
-      return { subcategories: named(await count('$subcategory', {})), primaryTags: [], people: [], tags: [] };
+      return { subcategories: named(await count('$subcategory', {})), primaryTags: [], people: [], characters: [], tags: [] };
     }
     const where = { subcategory };
-    const [primary, people, tags] = await Promise.all([
+    const [primary, people, characters, tags] = await Promise.all([
       count('$primaryTag', where, 200),
       count('$people', where),
+      count('$characters', where, 200),
       count('$tags', where, 200),
     ]);
     // Folder names (the subcategory and its primary tags) are not offered again as secondary tags.
     const folders = [subcategory, ...primary.map((p) => p._id)].map((n) => n.toLowerCase());
-    return { subcategories: [], primaryTags: named(primary), people: named(people), tags: named(tags, folders) };
+    // A character that names a folder is offered as a primary tag (move), not again as a character.
+    return {
+      subcategories: [],
+      primaryTags: named(primary),
+      people: named(people),
+      characters: named(characters, folders),
+      tags: named(tags, folders),
+    };
   }
 }
 

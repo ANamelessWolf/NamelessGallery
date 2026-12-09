@@ -140,7 +140,12 @@ export class OperationRunnerService {
 
     try {
       if (step.metadata) {
-        const tags = tagsToWrite(step.metadata.after, { path, type: doc.type });
+        // Other apps' hierarchical keywords are kept: read them right before writing.
+        const hierarchy =
+          step.metadata.after.characters !== undefined
+            ? ((await this.metadata.exiftool.read(abs)) as { HierarchicalSubject?: unknown }).HierarchicalSubject
+            : undefined;
+        const tags = tagsToWrite(step.metadata.after, { path, type: doc.type, hierarchy });
         if (Object.keys(tags).length) {
           await this.metadata.exiftool.write(abs, tags as never, { writeArgs: ['-overwrite_original'] });
           hash = await hashFile(abs);

@@ -142,11 +142,11 @@ class ApiClient {
     _page,
   );
 
-  Future<({List<NameCount> topics, List<NameCount> people})> tags() => _call(() => _dio.get('/media/tags'), (d) {
+  Future<TagLists> tags() => _call(() => _dio.get('/media/tags'), (d) {
     final j = d as Map<String, dynamic>;
     List<NameCount> list(String k) =>
-        (j[k] as List<dynamic>).map((e) => NameCount.fromJson(e as Map<String, dynamic>)).toList();
-    return (topics: list('topics'), people: list('people'));
+        (j[k] as List<dynamic>? ?? const []).map((e) => NameCount.fromJson(e as Map<String, dynamic>)).toList();
+    return (topics: list('topics'), people: list('people'), characters: list('characters'));
   });
 
   Future<MediaItem> item(String id) =>

@@ -63,6 +63,9 @@ import { Thumb } from './thumb';
               @case ('person') {
                 👤 {{ a.name }}
               }
+              @case ('character') {
+                🎭 {{ a.name }}
+              }
               @default {
                 📁 {{ a.name }}
               }
@@ -86,6 +89,9 @@ import { Thumb } from './thumb';
           }
           @for (p of m.people; track p) {
             <a class="chip person" [routerLink]="['/search']" [queryParams]="{ person: p }">{{ p }}</a>
+          }
+          @for (c of m.characters ?? []; track c) {
+            <a class="chip character" [routerLink]="['/search']" [queryParams]="{ character: c }">🎭 {{ c }}</a>
           }
         </div>
       </footer>
@@ -163,6 +169,7 @@ export class PostCard {
       case 'primaryTag':
         return on ? `Move up to ${m.subcategory}` : `Move to ${m.subcategory}/${a.name}`;
       case 'person':
+      case 'character':
         return on ? `Remove ${a.name}` : `Add ${a.name}`;
       case 'tag':
         return on ? `Remove #${a.name}` : `Add #${a.name}`;

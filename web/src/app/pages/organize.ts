@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable, Subscription, map } from 'rxjs';
 import { ApiService } from '../core/api.service';
-import { LibraryStatus, OperationDetail, OperationSummary, Plan, PlanResult, Source, TagInfo } from '../core/models';
+import { LibraryStatus, OperationDetail, OperationSummary, Plan, PlanResult, Source, TagInfo, TagKind } from '../core/models';
 import { isActive, watchOperation } from '../core/operation-watch';
 import { errorMessage } from '../shared/bulk-edit';
 import { PlanView } from '../shared/plan-view';
@@ -99,9 +99,16 @@ export class Organize {
 
   // Tags
 
-  previewTag(tag: TagInfo, patch: { name?: string; kind?: 'topic' | 'person' }): void {
+  readonly kinds: TagKind[] = ['topic', 'person', 'character'];
+  readonly kindIcon: Record<TagKind, string> = { topic: '#', person: '👤 ', character: '🎭 ' };
+
+  searchParams(tag: TagInfo): Record<string, string> {
+    return { [{ topic: 'tags', person: 'person', character: 'character' }[tag.kind]]: tag.name };
+  }
+
+  previewTag(tag: TagInfo, patch: { name?: string; kind?: TagKind }): void {
     const title = patch.kind
-      ? `Mark "${tag.name}" as ${patch.kind === 'person' ? 'a person' : 'a topic'}`
+      ? `Mark "${tag.name}" as a ${patch.kind}`
       : `Rename "${tag.name}" to "${patch.name}"`;
     this.preview(title, this.api.updateTag(tag.key, patch), () => this.api.updateTag(tag.key, patch, true));
   }

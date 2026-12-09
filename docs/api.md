@@ -23,16 +23,16 @@ Android QR payload: `namelessgallery://pair?server=<url-encoded base URL>&token=
 | --- | --- | --- | --- |
 | GET | `/feed` | `seed`, `cursor`, `limit` (≤100), `period` (`week`, `month`, `year`) | `{ mode, period, seed, items, nextCursor }`. Keep the returned `seed` for the session. `week` = the days of the current week (Mon–Sun) in any year, `month` = the current month in any year, `year` = the current year; judged by each photo's local capture date (`TZ` when it has no offset). Use a new seed when the period changes |
 | GET | `/categories` | | Profiles: name, counts, cover, number of highlights |
-| GET | `/categories/:name` | | Profile: summary, subcategories (highlights, `name: null` = "No subcategory"), top tags, people |
-| GET | `/categories/:name/suggestions?sub=` | | Quick-classification shortcuts for feed posts, each `{ name, count }` sorted by count. Without `sub` (photo at the category root): `subcategories` only. With `sub`: `primaryTags` (third-level folders), `people` and secondary `tags` used in that subcategory. Up to 15 each |
-| GET | `/media` | `category`, `sub` (`__none__` = no subcategory), `tags` (csv, all), `person` (csv, all), `q`, `from`, `to` (ISO date or datetime; a plain `to` date includes the whole day), `type` (`image`/`video`), `favorite`, `root`, `inbox`, `folder` (files directly in this root-relative folder), `bbox` (`west,south,east,north`), `cursor`, `limit` (≤200) | Newest first. `{ items, nextCursor }` |
-| GET | `/media/tags` | | All topic tags and people with counts |
+| GET | `/categories/:name` | | Profile: summary, subcategories (highlights, `name: null` = "No subcategory"), top tags, people, characters |
+| GET | `/categories/:name/suggestions?sub=` | | Quick-classification shortcuts for feed posts, each `{ name, count }` sorted by count. Without `sub` (photo at the category root): `subcategories` only. With `sub`: `primaryTags` (third-level folders, characters included), `people`, `characters` and secondary `tags` used in that subcategory. Up to 15 each |
+| GET | `/media` | `category`, `sub` (`__none__` = no subcategory), `tags` (csv, all), `person` (csv, all), `character` (csv, all), `q`, `from`, `to` (ISO date or datetime; a plain `to` date includes the whole day), `type` (`image`/`video`), `favorite`, `root`, `inbox`, `folder` (files directly in this root-relative folder), `bbox` (`west,south,east,north`), `cursor`, `limit` (≤200) | Newest first. `{ items, nextCursor }` |
+| GET | `/media/tags` | | `{ topics, people, characters }` with counts (catalog people and characters also with 0) |
 | GET | `/media/:id` | | One item plus `duplicates` count and `windowsPath` (from `MEDIA_HOST_PATHS`; `null` when unknown) |
 | GET | `/media/:id/thumb` | `size` (320, 640, 1600 — rounded up) | WebP. `404` while not generated (it is queued with priority) |
 | GET | `/media/:id/file` | `variant` (`original`, `h264`) | Supports `Range`. `h264` is the browser-compatible copy of HEVC videos |
 | GET | `/map` | `bbox`, `zoom` | Clusters `{ lat, lng, count, cover, placeName, bbox }` (phase 2) |
 
-Media item (`MediaDto`): `id, type, root, path, name, category, subcategory, primaryTag, tags, people, description, favorite, rating, takenAt, takenAtOffset, location {lat,lng}, placeName, width, height, durationSec, sizeBytes, motionPhoto, inbox, tooDeep, thumbsReady, thumbs {small, medium, large}, fileUrl, playbackUrl, needsTranscode`.
+Media item (`MediaDto`): `id, type, root, path, name, category, subcategory, primaryTag, tags, people, characters, description, favorite, rating, takenAt, takenAtOffset, location {lat,lng}, placeName, width, height, durationSec, sizeBytes, motionPhoto, inbox, tooDeep, thumbsReady, thumbs {small, medium, large}, fileUrl, playbackUrl, needsTranscode`.
 
 URLs in DTOs are relative to the server and include a content-hash version, so clients can cache them forever.
 
@@ -52,12 +52,12 @@ Every write is a **preview unless `dryRun=false`** is sent. Previews work with `
 
 | Method | Path | Body | Notes |
 | --- | --- | --- | --- |
-| PATCH | `/media/bulk?dryRun=` | `{ ids, changes }` | Bulk edit. `200 { operationId, plan }` |
+| PATCH | `/media/bulk?dryRun=` | `{ ids, changes }` | Bulk edit. `changes`: `addTags`, `removeTags`, `addPeople`, `removePeople`, `addCharacters`, `removeCharacters`, `renameTag`, `tagToPerson` / `personToTag`, `tagToCharacter` / `characterToTag`, `primaryTag`, `placement`, `description`, `favorite`, `takenAt`, `shiftMinutes`, `location`. `200 { operationId, plan }` |
 | GET | `/sources` | | Import origins (inbox folders and other roots) with `pending` counts |
 | PATCH | `/sources/:id` | `{ destination?, autoImport?, enabled? }` | Destination is `Category` or `Category/Subcategory`; `null` = unsorted folder |
 | POST | `/sources/:id/import?dryRun=` | `{ destination?, mediaIds?, addTags? }` | `200 { operationId, plan }` |
 | GET | `/tags` | | `[{ key, name, kind, count, primaryCount }]` |
-| PATCH | `/tags/:key?dryRun=` | `{ name?, kind? }` | Rename and/or mark as person/topic. `200 { operationId, plan, tag }` |
+| PATCH | `/tags/:key?dryRun=` | `{ name?, kind? }` (`topic` / `person` / `character`) | Rename and/or change its kind. `200 { operationId, plan, tag }` |
 | GET | `/operations` | `?limit, before` | History, newest first, with step counts and `canUndo` |
 | GET | `/operations/:id` | | Steps with status, moves and metadata before/after |
 | POST | `/operations/:id/undo?dryRun=` | | Reverse plan; `200 { operationId, plan }` |

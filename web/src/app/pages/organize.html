@@ -2,7 +2,7 @@
 
 <nav class="tabs" aria-label="Organize sections">
   <a [routerLink]="[]" [queryParams]="{ tab: 'sources' }" [class.active]="activeTab() === 'sources'">Sources</a>
-  <a [routerLink]="[]" [queryParams]="{ tab: 'tags' }" [class.active]="activeTab() === 'tags'">Tags and people</a>
+  <a [routerLink]="[]" [queryParams]="{ tab: 'tags' }" [class.active]="activeTab() === 'tags'">Tags, people, characters</a>
   <a [routerLink]="[]" [queryParams]="{ tab: 'issues' }" [class.active]="activeTab() === 'issues'">Issues</a>
   <a [routerLink]="[]" [queryParams]="{ tab: 'history' }" [class.active]="activeTab() === 'history'">History</a>
 </nav>
@@ -76,6 +76,8 @@
     <p class="muted">
       Renaming a tag rewrites every file that has it (and renames its folder when it is a primary tag). Marking a tag as a
       person moves it to <code>PersonInImage</code>; people are never folder names, so those files move up one level.
+      Marking it as a character moves it to <code>lr:hierarchicalSubject</code> (<code>Characters|Name</code>); a character can
+      still name a folder.
     </p>
     <input class="filter" type="search" placeholder="Filter tags" [ngModel]="tagFilter()" (ngModelChange)="tagFilter.set($event)" />
     <table class="tags">
@@ -86,9 +88,7 @@
         @for (t of visibleTags(); track t.key) {
           <tr>
             <td>
-              <a [routerLink]="['/search']" [queryParams]="t.kind === 'person' ? { person: t.name } : { tags: t.name }">
-                {{ t.kind === 'person' ? '👤 ' : '#' }}{{ t.name }}
-              </a>
+              <a [routerLink]="['/search']" [queryParams]="searchParams(t)">{{ kindIcon[t.kind] }}{{ t.name }}</a>
             </td>
             <td>{{ t.kind }}@if (t.primaryCount) {<span class="muted small"> · folder for {{ t.primaryCount }}</span>}</td>
             <td>{{ t.count }}</td>
@@ -99,9 +99,11 @@
               </form>
             </td>
             <td>
-              <button type="button" class="btn" [disabled]="busy()" (click)="previewTag(t, { kind: t.kind === 'person' ? 'topic' : 'person' })">
-                {{ t.kind === 'person' ? 'Make topic' : 'Make person' }}
-              </button>
+              @for (k of kinds; track k) {
+                @if (k !== t.kind) {
+                  <button type="button" class="btn" [disabled]="busy()" (click)="previewTag(t, { kind: k })">Make {{ k }}</button>
+                }
+              }
             </td>
           </tr>
         }

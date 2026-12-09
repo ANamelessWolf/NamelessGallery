@@ -10,6 +10,8 @@ import { dedupeCaseInsensitive, validateFolderName } from '../common/library-pat
 export interface MetadataFields {
   tags: string[];
   people: string[];
+  /** Animated / fictional characters. Unlike people, a character can be the primary tag. */
+  characters: string[];
   description: string | null;
   rating: number;
   /** ISO instant. */
@@ -54,12 +56,18 @@ export const changesSchema = z
     removeTags: z.array(tagNameSchema).max(50),
     addPeople: z.array(tagNameSchema).max(50),
     removePeople: z.array(tagNameSchema).max(50),
+    addCharacters: z.array(tagNameSchema).max(50),
+    removeCharacters: z.array(tagNameSchema).max(50),
     /** Renames a tag (or person) everywhere; renames the folder when it is the primary tag. */
     renameTag: z.object({ from: tagNameSchema, to: tagNameSchema }),
     /** Turns a topic tag into a person (PersonInImage). People are never the primary tag. */
     tagToPerson: tagNameSchema,
     /** Turns a person back into a topic tag. */
     personToTag: tagNameSchema,
+    /** Turns a topic tag into a character (lr:hierarchicalSubject "Characters|Name"). */
+    tagToCharacter: tagNameSchema,
+    /** Turns a character back into a topic tag. */
+    characterToTag: tagNameSchema,
     /** The tag that names the third folder level. null moves the file up to its subcategory. */
     primaryTag: folderNameSchema.nullable(),
     /** Moves files. category null = the unsorted folder. */
@@ -89,6 +97,8 @@ export type Changes = z.infer<typeof changesSchema>;
 export interface ApplyContext {
   /** Lower-case names of tags declared as people. */
   personKeys: Set<string>;
+  /** Lower-case names of tags declared as characters. */
+  characterKeys?: Set<string>;
 }
 
 export interface ApplyResult {
@@ -124,6 +134,8 @@ export function applyChanges(before: EditableState, changes: Changes, ctx: Apply
   const warnings: string[] = [];
   let tags = [...before.tags];
   let people = [...before.people];
+  let characters = [...(before.characters ?? [])];
+  const characterKeys = ctx.characterKeys ?? new Set<string>();
   let primaryTag = before.primaryTag;
   let { category, subcategory } = before;
   let placementRequested = false;
@@ -132,6 +144,7 @@ export function applyChanges(before: EditableState, changes: Changes, ctx: Apply
     const { from, to } = changes.renameTag;
     tags = tags.map((t) => (lower(t) === lower(from) ? to : t));
     people = people.map((p) => (lower(p) === lower(from) ? to : p));
+    characters = characters.map((c) => (lower(c) === lower(from) ? to : c));
     if (primaryTag && lower(primaryTag) === lower(from)) {
       const problem = validateFolderName(to);
       if (problem) {
@@ -142,11 +155,12 @@ export function applyChanges(before: EditableState, changes: Changes, ctx: Apply
       }
     }
   }
-  if (changes.tagToPerson) {
-    const name = changes.tagToPerson;
-    if (has(tags, name)) {
-      tags = without(tags, [name]);
-      people = [...people, name];
+  // Back to topic first, so person <-> character is "toTag" + "tagTo".
+  if (changes.characterToTag) {
+    const name = changes.characterToTag;
+    if (has(characters, name)) {
+      characters = without(characters, [name]);
+      tags = [...tags, name];
     }
   }
   if (changes.personToTag) {
@@ -156,13 +170,30 @@ export function applyChanges(before: EditableState, changes: Changes, ctx: Apply
       tags = [...tags, name];
     }
   }
+  if (changes.tagToCharacter) {
+    const name = changes.tagToCharacter;
+    if (has(tags, name)) {
+      tags = without(tags, [name]);
+      characters = [...characters, name];
+    }
+  }
+  if (changes.tagToPerson) {
+    const name = changes.tagToPerson;
+    if (has(tags, name)) {
+      tags = without(tags, [name]);
+      people = [...people, name];
+    }
+  }
   if (changes.removeTags) tags = without(tags, changes.removeTags);
   if (changes.addTags) tags = [...tags, ...changes.addTags];
   if (changes.removePeople) people = without(people, changes.removePeople);
   if (changes.addPeople) people = [...people, ...changes.addPeople];
+  if (changes.removeCharacters) characters = without(characters, changes.removeCharacters);
+  if (changes.addCharacters) characters = [...characters, ...changes.addCharacters];
   people = dedupeCaseInsensitive(people);
-  // A name is either a person or a topic, never both.
-  tags = without(dedupeCaseInsensitive(tags), people);
+  // A name is a person, a character or a topic, never two of them.
+  characters = without(dedupeCaseInsensitive(characters), people);
+  tags = without(dedupeCaseInsensitive(tags), [...people, ...characters]);
 
   if (changes.placement) {
     placementRequested = true;
@@ -172,7 +203,10 @@ export function applyChanges(before: EditableState, changes: Changes, ctx: Apply
   if (changes.primaryTag !== undefined) {
     placementRequested = true;
     primaryTag = changes.primaryTag;
-    if (primaryTag && !has(tags, primaryTag) && !has(people, primaryTag)) tags = [primaryTag, ...tags];
+    if (primaryTag && !has(tags, primaryTag) && !has(people, primaryTag) && !has(characters, primaryTag)) {
+      if (characterKeys.has(lower(primaryTag))) characters = [primaryTag, ...characters];
+      else tags = [primaryTag, ...tags];
+    }
   }
 
   // Primary tag rules.
@@ -182,13 +216,15 @@ export function applyChanges(before: EditableState, changes: Changes, ctx: Apply
       if (changes.primaryTag) warnings.push(`"${primaryTag}" is a person and cannot be the primary tag`);
       primaryTag = null;
       placementRequested = placementRequested || before.primaryTag !== null;
-    } else if (!has(tags, primaryTag)) {
+    } else if (!has(tags, primaryTag) && !has(characters, primaryTag)) {
       // The primary tag was removed: the file moves up to its subcategory.
       primaryTag = null;
       placementRequested = true;
     } else if (!category || !subcategory) {
       if (changes.primaryTag) warnings.push('A primary tag needs a category and a subcategory (three-level rule)');
       primaryTag = null;
+    } else if (has(characters, primaryTag)) {
+      characters = [primaryTag, ...without(characters, [primaryTag])];
     } else {
       // Keep the folder's spelling first.
       tags = [primaryTag, ...without(tags, [primaryTag])];
@@ -215,7 +251,7 @@ export function applyChanges(before: EditableState, changes: Changes, ctx: Apply
   const location = changes.location !== undefined ? changes.location : before.location;
 
   return {
-    after: { tags, people, description, rating, takenAt, takenAtOffset, location, category, subcategory, primaryTag },
+    after: { tags, people, characters, description, rating, takenAt, takenAtOffset, location, category, subcategory, primaryTag },
     warnings,
     placementRequested,
   };
@@ -226,8 +262,8 @@ function sameList(a: string[], b: string[]): boolean {
 }
 
 /**
- * Metadata fields that differ between two states. Tags and people are
- * written together (dc:subject holds both), so either one changing includes both.
+ * Metadata fields that differ between two states. Tags, people and characters
+ * are written together (dc:subject holds all three), so any one changing includes all.
  */
 export function metadataDiff(
   before: MetadataFields,
@@ -241,9 +277,17 @@ export function metadataDiff(
   };
   // Order matters only for the primary tag, which comes from the folder, so compare as sets.
   const sortedKeys = (l: string[]) => l.map(lower).sort();
-  if (!sameList(sortedKeys(before.tags), sortedKeys(after.tags)) || !sameList(sortedKeys(before.people), sortedKeys(after.people))) {
+  const beforeCharacters = before.characters ?? [];
+  const afterCharacters = after.characters ?? [];
+  if (
+    !sameList(sortedKeys(before.tags), sortedKeys(after.tags)) ||
+    !sameList(sortedKeys(before.people), sortedKeys(after.people)) ||
+    !sameList(sortedKeys(beforeCharacters), sortedKeys(afterCharacters))
+  ) {
     set('tags');
     set('people');
+    b.characters = beforeCharacters;
+    a.characters = afterCharacters;
   }
   if (before.description !== after.description) set('description');
   if (before.rating !== after.rating) set('rating');

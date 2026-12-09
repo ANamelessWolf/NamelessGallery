@@ -20,6 +20,7 @@ export function describeMetadata(m: PlanItem['metadata']): string {
   };
   if ('tags' in a) diffList('tags', b.tags, a.tags);
   if ('people' in a) diffList('people', b.people, a.people);
+  if ('characters' in a) diffList('characters', b.characters, a.characters);
   if ('description' in a) parts.push(a.description ? 'description' : 'no description');
   if ('rating' in a) parts.push((a.rating ?? 0) >= 4 ? 'favorite' : 'not favorite');
   if ('takenAt' in a) parts.push(`date ${formatWhen(a)}`);

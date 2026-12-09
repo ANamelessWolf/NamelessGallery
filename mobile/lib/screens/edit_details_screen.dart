@@ -4,10 +4,11 @@ import 'package:provider/provider.dart';
 import '../core/api_client.dart';
 import '../core/models.dart';
 import '../core/organize.dart';
+import '../widgets/character_picker.dart';
 import '../widgets/person_picker.dart';
 import '../widgets/plan_flow.dart';
 
-/// Edits the tags and the category / subcategory (folder) of one file.
+/// Edits the tags, people, characters and the category / subcategory (folder) of one file.
 /// Pops with `true` when an operation ran.
 class EditDetailsScreen extends StatefulWidget {
   const EditDetailsScreen({super.key, required this.media});
@@ -20,6 +21,7 @@ class EditDetailsScreen extends StatefulWidget {
 class _EditDetailsScreenState extends State<EditDetailsScreen> {
   late final List<String> _tags = [...widget.media.tags];
   late final List<String> _people = [...widget.media.people];
+  late final List<String> _characters = [...widget.media.characters];
   late final _category = TextEditingController(text: widget.media.category ?? '');
   late final _subcategory = TextEditingController(text: widget.media.subcategory ?? '');
   final _categoryFocus = FocusNode();
@@ -90,8 +92,20 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     if (_people.any((p) => p.toLowerCase() == name.toLowerCase())) return;
     setState(() {
       _people.add(name);
-      // A name is either a person or a topic tag, never both.
+      // A name is a person, a character or a topic tag, never two of them.
       _tags.removeWhere((t) => t.toLowerCase() == name.toLowerCase());
+      _characters.removeWhere((c) => c.toLowerCase() == name.toLowerCase());
+    });
+  }
+
+  Future<void> _addCharacter() async {
+    final name = await pickCharacter(context, exclude: _characters.toSet());
+    if (name == null || !mounted) return;
+    if (_characters.any((c) => c.toLowerCase() == name.toLowerCase())) return;
+    setState(() {
+      _characters.add(name);
+      _tags.removeWhere((t) => t.toLowerCase() == name.toLowerCase());
+      _people.removeWhere((p) => p.toLowerCase() == name.toLowerCase());
     });
   }
 
@@ -106,6 +120,8 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     afterTags: _tags,
     beforePeople: widget.media.people,
     afterPeople: _people,
+    beforeCharacters: widget.media.characters,
+    afterCharacters: _characters,
     beforeCategory: widget.media.category,
     beforeSubcategory: widget.media.subcategory,
     category: _category.text,
@@ -133,9 +149,7 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Edit details'),
-        actions: [
-          TextButton(onPressed: valid && _changes != null ? _save : null, child: const Text('Save')),
-        ],
+        actions: [TextButton(onPressed: valid && _changes != null ? _save : null, child: const Text('Save'))],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -207,6 +221,26 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
                 avatar: const Icon(Icons.person_add_alt, size: 16),
                 label: const Text('Add person'),
                 onPressed: _addPerson,
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Text('Characters', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final c in _characters)
+                InputChip(
+                  avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
+                  label: Text(c),
+                  onDeleted: () => setState(() => _characters.remove(c)),
+                ),
+              ActionChip(
+                avatar: const Icon(Icons.add, size: 16),
+                label: const Text('Add character'),
+                onPressed: _addCharacter,
               ),
             ],
           ),

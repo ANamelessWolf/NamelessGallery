@@ -11,7 +11,7 @@ export interface TagDto {
   name: string;
   kind: TagKind;
   count: number;
-  /** Files where it names the folder (topic tags only). */
+  /** Files where it names the folder (topics and characters). */
   primaryCount: number;
 }
 
@@ -28,10 +28,11 @@ export class TagsService {
   ) {}
 
   async list(): Promise<TagDto[]> {
-    const [docs, topics, people, primary] = await Promise.all([
+    const [docs, topics, people, characters, primary] = await Promise.all([
       this.tags.find().lean(),
       this.countBy('$tags'),
       this.countBy('$people'),
+      this.countBy('$characters'),
       this.media.aggregate<{ _id: string; n: number }>([
         { $match: { missing: false, primaryTag: { $ne: null } } },
         { $group: { _id: { $toLower: '$primaryTag' }, n: { $sum: 1 } } },
@@ -43,14 +44,14 @@ export class TagsService {
         key: d.key,
         name: d.name,
         kind: d.kind,
-        count: (d.kind === 'person' ? people : topics).get(d.key) ?? 0,
-        primaryCount: d.kind === 'topic' ? (primaryBy.get(d.key) ?? 0) : 0,
+        count: { topic: topics, person: people, character: characters }[d.kind].get(d.key) ?? 0,
+        primaryCount: d.kind !== 'person' ? (primaryBy.get(d.key) ?? 0) : 0,
       }))
       .filter((t) => t.count > 0)
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }
 
-  private async countBy(field: '$tags' | '$people'): Promise<Map<string, number>> {
+  private async countBy(field: '$tags' | '$people' | '$characters'): Promise<Map<string, number>> {
     const rows = await this.media.aggregate<{ _id: string; n: number }>([
       { $match: { missing: false } },
       { $unwind: field },
@@ -82,10 +83,13 @@ export class TagsService {
     }
     const finalName = name || tag.name;
     if (patch.kind && patch.kind !== tag.kind) {
+      // Through topic: person <-> character is "back to topic" + "topic to".
+      if (tag.kind === 'person') changes.personToTag = finalName;
+      if (tag.kind === 'character') changes.characterToTag = finalName;
       if (patch.kind === 'person') changes.tagToPerson = finalName;
-      else changes.personToTag = finalName;
+      if (patch.kind === 'character') changes.tagToCharacter = finalName;
     }
-    const field = tag.kind === 'person' ? 'people' : 'tags';
+    const field = { topic: 'tags', person: 'people', character: 'characters' }[tag.kind];
     const ids = (await this.media.find({ [field]: exactName(tag.name), missing: false }, { _id: 1 }).lean()).map((d) =>
       String(d._id),
     );
@@ -107,7 +111,8 @@ export class TagsService {
     const what = [
       changes.renameTag ? `rename "${tag.name}" to "${finalName}"` : null,
       changes.tagToPerson ? `mark "${finalName}" as a person` : null,
-      changes.personToTag ? `mark "${finalName}" as a topic` : null,
+      changes.tagToCharacter ? `mark "${finalName}" as a character` : null,
+      (changes.personToTag || changes.characterToTag) && patch.kind === 'topic' ? `mark "${finalName}" as a topic` : null,
     ].filter(Boolean);
     const plan = await this.planner.planBulk(ids, changes, { summary: `Tags: ${what.join(', ')}` });
     // Undo puts the tag record back (see OperationRunnerService.finishUndo).
@@ -128,7 +133,10 @@ export class TagsService {
       const contactId = next.kind === 'person' ? (old?.contactId ?? null) : null;
       await this.tags.updateOne({ key: next.key }, { $set: { name: next.name, kind: next.kind, contactId } }, { upsert: true });
     } else {
-      await this.tags.updateOne({ key: oldKey }, { $set: { name: next.name, kind: next.kind } });
+      await this.tags.updateOne(
+        { key: oldKey },
+        { $set: { name: next.name, kind: next.kind, ...(next.kind !== 'person' ? { contactId: null } : {}) } },
+      );
     }
   }
 }

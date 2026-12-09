@@ -141,11 +141,11 @@ class _PostCardState extends State<PostCard> {
               children: [
                 if (m.placeName != null) Text('📍 ${m.placeName}', style: TextStyle(color: muted, fontSize: 12)),
                 if (m.description != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(m.description!)),
-                if (m.tags.isNotEmpty || m.people.isNotEmpty)
+                if (m.tags.isNotEmpty || m.people.isNotEmpty || m.characters.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      [...m.tags.map((t) => '#$t'), ...m.people].join('  '),
+                      [...m.tags.map((t) => '#$t'), ...m.people, ...m.characters.map((c) => '🎭 $c')].join('  '),
                       style: TextStyle(color: theme.colorScheme.primary),
                     ),
                   ),
@@ -170,6 +170,7 @@ class _PostCardState extends State<PostCard> {
     final icon = switch (a.kind) {
       QuickKind.subcategory || QuickKind.primaryTag => Icons.drive_file_move_outline,
       QuickKind.person => Icons.person_outline,
+      QuickKind.character => Icons.theater_comedy_outlined,
       _ => null,
     };
     final r = _running;

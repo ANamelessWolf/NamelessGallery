@@ -17,6 +17,18 @@ describe('normalizeMetadata', () => {
     expect(m.people).toEqual(['Ana']);
   });
 
+  it('reads characters from the Characters hierarchy and removes them from tags', () => {
+    const m = normalizeMetadata(
+      {
+        Subject: ['Evangelion', 'Characters', 'Asuka Langley', 'Japan'],
+        HierarchicalSubject: ['Characters|Asuka Langley', 'Places|Japan'],
+      },
+      ctxImage,
+    );
+    expect(m.characters).toEqual(['Asuka Langley']);
+    expect(m.tags).toEqual(['Evangelion', 'Japan']);
+  });
+
   it('reads the EXIF date with its offset', () => {
     const m = normalizeMetadata({ DateTimeOriginal: exifDate('2025-11-02T20:15:01Z', -360) }, ctxImage);
     expect(m.takenAt?.toISOString()).toBe('2025-11-02T20:15:01.000Z');

@@ -40,6 +40,7 @@ GoRouter buildRouter(Session session) => GoRouter(
               builder: (_, state) => SearchScreen(
                 initialTags: _csv(state.uri.queryParameters['tags']),
                 initialPeople: _csv(state.uri.queryParameters['person']),
+                initialCharacters: _csv(state.uri.queryParameters['character']),
               ),
             ),
           ],

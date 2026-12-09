@@ -64,6 +64,7 @@ export function stateOf(doc: Media): EditableState {
   return {
     tags: doc.tags ?? [],
     people: doc.people ?? [],
+    characters: doc.characters ?? [],
     description: doc.description ?? null,
     rating: doc.rating ?? 0,
     takenAt: doc.takenAt ? new Date(doc.takenAt).toISOString() : null,
@@ -102,8 +103,8 @@ export class PlannerService {
     private readonly jobs: JobsService,
   ) {}
 
-  private async personKeys(): Promise<Set<string>> {
-    return new Set((await this.tagModel.find({ kind: 'person' }, { key: 1 }).lean()).map((t) => t.key));
+  private async keysOf(kind: 'person' | 'character'): Promise<Set<string>> {
+    return new Set((await this.tagModel.find({ kind }, { key: 1 }).lean()).map((t) => t.key));
   }
 
   private async loadMedia(ids: string[]): Promise<MediaLean[]> {
@@ -156,7 +157,7 @@ export class PlannerService {
   }
 
   private async planItems(docs: MediaLean[], changes: Changes, options: { forceMove?: boolean }): Promise<PlanItem[]> {
-    const personKeys = await this.personKeys();
+    const [personKeys, characterKeys] = await Promise.all([this.keysOf('person'), this.keysOf('character')]);
     const taken = new Set<string>();
     const items: PlanItem[] = [];
     for (const doc of docs) {
@@ -177,7 +178,7 @@ export class PlannerService {
         continue;
       }
       const before = stateOf(doc);
-      const { after, warnings, placementRequested } = applyChanges(before, changes, { personKeys });
+      const { after, warnings, placementRequested } = applyChanges(before, changes, { personKeys, characterKeys });
       item.warnings.push(...warnings);
 
       const diff = metadataDiff(before, after);

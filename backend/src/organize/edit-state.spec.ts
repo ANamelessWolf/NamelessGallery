@@ -5,6 +5,7 @@ import { tagsToWrite } from './metadata-writer.js';
 const base: EditableState = {
   tags: ['Beach', 'Summer'],
   people: ['Ana'],
+  characters: [],
   description: null,
   rating: 0,
   takenAt: '2025-11-02T20:15:01.000Z',
@@ -95,12 +96,68 @@ describe('metadataDiff', () => {
   it('ignores tag order and reports tags with people', () => {
     expect(metadataDiff(base, { ...base, tags: ['Summer', 'Beach'] })).toBeNull();
     const diff = metadataDiff(base, { ...base, people: [] });
-    expect(diff?.after).toEqual({ tags: base.tags, people: [] });
-    expect(diff?.before).toEqual({ tags: base.tags, people: ['Ana'] });
+    expect(diff?.after).toEqual({ tags: base.tags, people: [], characters: [] });
+    expect(diff?.before).toEqual({ tags: base.tags, people: ['Ana'], characters: [] });
+  });
+});
+
+describe('characters', () => {
+  const anime: EditableState = { ...base, category: 'Drawings', subcategory: 'Evangelion', primaryTag: null, tags: ['Manga'], people: [] };
+  const charCtx = { ...ctx, characterKeys: new Set(['asuka langley', 'rei ayanami']) };
+
+  it('adds and removes characters, never also as tags', () => {
+    const { after } = applyChanges({ ...anime, tags: ['Manga', 'Rei Ayanami'] }, { addCharacters: ['Rei Ayanami', 'Asuka Langley'] }, charCtx);
+    expect(after.characters).toEqual(['Rei Ayanami', 'Asuka Langley']);
+    expect(after.tags).toEqual(['Manga']);
+    const removed = applyChanges(after, { removeCharacters: ['rei ayanami'] }, charCtx).after;
+    expect(removed.characters).toEqual(['Asuka Langley']);
+  });
+
+  it('lets a character be the primary tag (folder)', () => {
+    const { after, placementRequested, warnings } = applyChanges(anime, { primaryTag: 'Asuka Langley' }, charCtx);
+    expect(warnings).toEqual([]);
+    expect(placementRequested).toBe(true);
+    expect(after.primaryTag).toBe('Asuka Langley');
+    expect(after.characters).toEqual(['Asuka Langley']);
+    expect(after.tags).toEqual(['Manga']);
+  });
+
+  it('moves the file up when its folder character is removed', () => {
+    const inFolder = { ...anime, primaryTag: 'Asuka Langley', characters: ['Asuka Langley'] };
+    const { after, placementRequested } = applyChanges(inFolder, { removeCharacters: ['Asuka Langley'] }, charCtx);
+    expect(after.primaryTag).toBeNull();
+    expect(placementRequested).toBe(true);
+  });
+
+  it('converts between topic, character and person', () => {
+    const asTopic = { ...anime, tags: ['Manga', 'Misato'] };
+    const toChar = applyChanges(asTopic, { tagToCharacter: 'Misato' }, charCtx).after;
+    expect(toChar).toMatchObject({ tags: ['Manga'], characters: ['Misato'] });
+    const toPerson = applyChanges(toChar, { characterToTag: 'Misato', tagToPerson: 'Misato' }, charCtx).after;
+    expect(toPerson).toMatchObject({ tags: ['Manga'], characters: [], people: ['Misato'] });
+  });
+
+  it('diffs characters together with tags and people', () => {
+    const diff = metadataDiff(anime, { ...anime, characters: ['Rei Ayanami'] });
+    expect(diff?.after).toMatchObject({ tags: ['Manga'], people: [], characters: ['Rei Ayanami'] });
   });
 });
 
 describe('tagsToWrite', () => {
+  it('writes characters to dc:subject and the hierarchy, keeping entries of other apps', () => {
+    const out = tagsToWrite(
+      { tags: ['Manga'], people: [], characters: ['Rei Ayanami'] },
+      { path: 'a.png', type: 'image', hierarchy: ['Places|Japan', 'Characters|Asuka Langley'] },
+    );
+    expect(out['XMP-dc:Subject']).toEqual(['Manga', 'Rei Ayanami']);
+    expect(out['XMP-lr:HierarchicalSubject']).toEqual(['Places|Japan', 'Characters|Rei Ayanami']);
+  });
+
+  it('leaves the hierarchy alone for operations without characters', () => {
+    const out = tagsToWrite({ tags: ['Beach'], people: [] }, { path: 'a.jpg', type: 'image' });
+    expect(out).not.toHaveProperty('XMP-lr:HierarchicalSubject');
+  });
+
   it('writes subjects, people and Windows keywords for JPEG', () => {
     const out = tagsToWrite({ tags: ['Beach'], people: ['Ana'] }, { path: 'a.jpg', type: 'image' });
     expect(out['XMP-dc:Subject']).toEqual(['Beach', 'Ana']);

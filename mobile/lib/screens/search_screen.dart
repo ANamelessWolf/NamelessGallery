@@ -9,11 +9,17 @@ import '../core/paged_controller.dart';
 import '../widgets/media_grid.dart';
 import 'viewer_screen.dart';
 
-/// Combinable search: text, category, tags, people, dates, type.
+/// Combinable search: text, category, tags, people, characters, dates, type.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, this.initialTags = const [], this.initialPeople = const []});
+  const SearchScreen({
+    super.key,
+    this.initialTags = const [],
+    this.initialPeople = const [],
+    this.initialCharacters = const [],
+  });
   final List<String> initialTags;
   final List<String> initialPeople;
+  final List<String> initialCharacters;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -22,10 +28,14 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   late final ApiClient _api = context.read<ApiClient>();
   final _text = TextEditingController();
-  late MediaFilters _filters = MediaFilters(tags: widget.initialTags, people: widget.initialPeople);
+  late MediaFilters _filters = MediaFilters(
+    tags: widget.initialTags,
+    people: widget.initialPeople,
+    characters: widget.initialCharacters,
+  );
   late final PagedController<MediaItem> _list = PagedController(_fetch)..addListener(() => setState(() {}));
   late final Future<List<CategorySummary>> _categories = _api.categories();
-  late final Future<({List<NameCount> topics, List<NameCount> people})> _tags = _api.tags();
+  late final Future<TagLists> _tags = _api.tags();
 
   Future<PageResult<MediaItem>> _fetch(String? cursor) => _api.media(_filters, cursor: cursor);
 
@@ -39,8 +49,9 @@ class _SearchScreenState extends State<SearchScreen> {
   void didUpdateWidget(covariant SearchScreen old) {
     super.didUpdateWidget(old);
     if (old.initialTags.join() != widget.initialTags.join() ||
-        old.initialPeople.join() != widget.initialPeople.join()) {
-      _set(MediaFilters(tags: widget.initialTags, people: widget.initialPeople));
+        old.initialPeople.join() != widget.initialPeople.join() ||
+        old.initialCharacters.join() != widget.initialCharacters.join()) {
+      _set(MediaFilters(tags: widget.initialTags, people: widget.initialPeople, characters: widget.initialCharacters));
     }
   }
 
@@ -67,6 +78,7 @@ class _SearchScreenState extends State<SearchScreen> {
     bool clearCategory = false,
     List<String>? tags,
     List<String>? people,
+    List<String>? characters,
     DateTimeRange? range,
     bool clearRange = false,
     String? type,
@@ -79,6 +91,7 @@ class _SearchScreenState extends State<SearchScreen> {
       category: clearCategory ? null : (category ?? f.category),
       tags: tags ?? f.tags,
       people: people ?? f.people,
+      characters: characters ?? f.characters,
       from: clearRange ? null : (range?.start ?? f.from),
       to: clearRange ? null : (range?.end ?? f.to),
       type: clearType ? null : (type ?? f.type),
@@ -179,6 +192,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           category: f.category,
                           tags: f.tags,
                           people: f.people,
+                          characters: f.characters,
                           from: f.from,
                           to: f.to,
                           type: f.type,
@@ -221,6 +235,20 @@ class _SearchScreenState extends State<SearchScreen> {
                               selected: f.people.contains(p.name),
                               onSelected: (on) => _set(
                                 _rebuild(people: on ? [...f.people, p.name] : (f.people.toList()..remove(p.name))),
+                              ),
+                            ),
+                          ),
+                        for (final c in data.characters)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: FilterChip(
+                              avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
+                              label: Text(c.name),
+                              selected: f.characters.contains(c.name),
+                              onSelected: (on) => _set(
+                                _rebuild(
+                                  characters: on ? [...f.characters, c.name] : (f.characters.toList()..remove(c.name)),
+                                ),
                               ),
                             ),
                           ),

@@ -7,9 +7,11 @@ import type { MediaType } from '../common/media-types.js';
  */
 
 export interface NormalizedMetadata {
-  /** Topic tags: dc:subject (+ IPTC Keywords / XPKeywords) minus people. */
+  /** Topic tags: dc:subject (+ IPTC Keywords / XPKeywords) minus people and characters. */
   tags: string[];
   people: string[];
+  /** Leaves of lr:hierarchicalSubject under "Characters|". */
+  characters: string[];
   description: string | null;
   rating: number;
   takenAt: Date | null;
@@ -39,6 +41,26 @@ export function toStringList(value: unknown): string[] {
 /** XPKeywords is a single "a;b;c" string. */
 export function splitXpKeywords(value: unknown): string[] {
   return toStringList(value).flatMap((v) => v.split(';').map((s) => s.trim()));
+}
+
+/** Root of the keyword hierarchy that holds characters: "Characters|Asuka Langley". */
+export const CHARACTER_ROOT = 'Characters';
+
+const isCharacterPath = (entry: string) => entry.toLowerCase().startsWith(`${CHARACTER_ROOT.toLowerCase()}|`);
+
+/** Character names in a hierarchical keyword list (the last level of each "Characters|..." entry). */
+export function charactersFromHierarchy(value: unknown): string[] {
+  return dedupeCaseInsensitive(
+    toStringList(value)
+      .filter(isCharacterPath)
+      .map((entry) => entry.split('|').pop()!.trim()),
+  );
+}
+
+/** Replaces the "Characters|..." entries of a hierarchical keyword list, keeping the others. */
+export function hierarchyWithCharacters(existing: unknown, characters: string[]): string[] {
+  const others = toStringList(existing).filter((entry) => !isCharacterPath(entry));
+  return [...others, ...characters.map((c) => `${CHARACTER_ROOT}|${c}`)];
 }
 
 export function formatOffset(minutes: number): string {
@@ -112,7 +134,11 @@ export function normalizeMetadata(raw: RawTags, ctx: { type: MediaType; fileName
     ...toStringList(raw.Keywords),
     ...splitXpKeywords(raw.XPKeywords),
   ]);
-  const tags = subjects.filter((t) => !peopleKeys.has(t.toLowerCase()));
+  const characters = charactersFromHierarchy(raw.HierarchicalSubject).filter((c) => !peopleKeys.has(c.toLowerCase()));
+  const characterKeys = new Set(characters.map((c) => c.toLowerCase()));
+  // Apps that write hierarchies may also add the parent level ("Characters") as a plain keyword.
+  if (characters.length) characterKeys.add(CHARACTER_ROOT.toLowerCase());
+  const tags = subjects.filter((t) => !peopleKeys.has(t.toLowerCase()) && !characterKeys.has(t.toLowerCase()));
 
   // Dates
   let taken: { date: Date; offset: string | null } | null = null;
@@ -182,6 +208,7 @@ export function normalizeMetadata(raw: RawTags, ctx: { type: MediaType; fileName
   return {
     tags,
     people,
+    characters,
     description,
     rating,
     takenAt: taken.date,

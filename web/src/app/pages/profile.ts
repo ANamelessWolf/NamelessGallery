@@ -53,7 +53,7 @@ import { Thumb } from '../shared/thumb';
         }
       </div>
 
-      @if (p.tags.length || p.people.length) {
+      @if (p.tags.length || p.people.length || p.characters?.length) {
         <div class="chips">
           @for (t of p.tags; track t.name) {
             <button type="button" class="chip" [class.active]="activeTags().includes(t.name)" (click)="toggleTag(t.name)">
@@ -63,6 +63,11 @@ import { Thumb } from '../shared/thumb';
           @for (person of p.people; track person.name) {
             <button type="button" class="chip person" [class.active]="activePerson() === person.name" (click)="togglePerson(person.name)">
               {{ person.name }} <small class="muted">{{ person.count }}</small>
+            </button>
+          }
+          @for (c of p.characters ?? []; track c.name) {
+            <button type="button" class="chip character" [class.active]="activeCharacter() === c.name" (click)="toggleCharacter(c.name)">
+              🎭 {{ c.name }} <small class="muted">{{ c.count }}</small>
             </button>
           }
         </div>
@@ -117,6 +122,7 @@ export class Profile {
   readonly sub = input<string | undefined>();
   readonly tags = input<string | undefined>();
   readonly person = input<string | undefined>();
+  readonly character = input<string | undefined>();
 
   readonly noSub = NO_SUBCATEGORY;
   /** Grid or feed (posts with quick classification); remembered in this tab. */
@@ -130,6 +136,7 @@ export class Profile {
   readonly notFound = signal(false);
   readonly activeTags = computed(() => (this.tags() ?? '').split(',').filter(Boolean));
   readonly activePerson = computed(() => this.person() ?? null);
+  readonly activeCharacter = computed(() => this.character() ?? null);
 
   readonly profile = toSignal(
     toObservable(this.name).pipe(
@@ -151,6 +158,7 @@ export class Profile {
         sub: this.sub(),
         tags: this.activeTags(),
         person: this.activePerson() ? [this.activePerson()!] : [],
+        character: this.activeCharacter() ? [this.activeCharacter()!] : [],
       },
       cursor,
     ),
@@ -165,6 +173,7 @@ export class Profile {
       this.sub();
       this.tags();
       this.person();
+      this.character();
       untracked(() => {
         this.list.reset();
         this.list.loadMore();
@@ -183,6 +192,13 @@ export class Profile {
   togglePerson(person: string): void {
     void this.router.navigate([], {
       queryParams: { person: this.activePerson() === person ? null : person },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  toggleCharacter(character: string): void {
+    void this.router.navigate([], {
+      queryParams: { character: this.activeCharacter() === character ? null : character },
       queryParamsHandling: 'merge',
     });
   }

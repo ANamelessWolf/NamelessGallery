@@ -10,7 +10,7 @@ import { InfiniteScroll } from '../shared/infinite-scroll';
 import { MediaGrid } from '../shared/media-grid';
 import { Selection, SelectionBar } from '../shared/selection';
 
-/** Combinable search: category, subcategory, tags, people, name/text and dates. State lives in the URL. */
+/** Combinable search: category, subcategory, tags, people, characters, name/text and dates. State lives in the URL. */
 @Component({
   selector: 'app-search',
   imports: [FormsModule, MediaGrid, InfiniteScroll, SelectionBar],
@@ -35,13 +35,14 @@ export class Search {
   readonly sub = input<string>();
   readonly tags = input<string>();
   readonly person = input<string>();
+  readonly character = input<string>();
   readonly from = input<string>();
   readonly to = input<string>();
   readonly type = input<string>();
   readonly favorite = input<string>();
 
   readonly categories = toSignal(this.api.categories(), { initialValue: [] });
-  readonly allTags = toSignal(this.api.tags(), { initialValue: { topics: [], people: [] } });
+  readonly allTags = toSignal(this.api.tags(), { initialValue: { topics: [], people: [], characters: [] } });
   readonly noSub = NO_SUBCATEGORY;
 
   /** Editable copy of the filters; applied to the URL on submit. */
@@ -53,6 +54,7 @@ export class Search {
     sub: this.sub() || undefined,
     tags: (this.tags() ?? '').split(',').filter(Boolean),
     person: (this.person() ?? '').split(',').filter(Boolean),
+    character: (this.character() ?? '').split(',').filter(Boolean),
     from: this.from() || undefined,
     to: this.to() || undefined,
     type: (this.type() as MediaType) || undefined,
@@ -73,6 +75,7 @@ export class Search {
         sub: f.sub ?? '',
         tags: (f.tags ?? []).join(', '),
         person: (f.person ?? []).join(', '),
+        character: (f.character ?? []).join(', '),
         from: f.from ?? '',
         to: f.to ?? '',
         type: f.type ?? '',
@@ -96,6 +99,7 @@ export class Search {
         sub: this.form['category'] ? this.form['sub'] || null : null,
         tags: clean(this.form['tags'] ?? ''),
         person: clean(this.form['person'] ?? ''),
+        character: clean(this.form['character'] ?? ''),
         from: this.form['from'] || null,
         to: this.form['to'] || null,
         type: this.form['type'] || null,
@@ -108,7 +112,7 @@ export class Search {
     void this.router.navigate([], { queryParams: {} });
   }
 
-  addTag(field: 'tags' | 'person', value: string): void {
+  addTag(field: 'tags' | 'person' | 'character', value: string): void {
     const current = (this.form[field] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
     if (!current.includes(value)) current.push(value);
     this.form[field] = current.join(', ');

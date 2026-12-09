@@ -11,6 +11,8 @@ export interface Media {
   primaryTag: string | null;
   tags: string[];
   people: string[];
+  /** Animated / fictional characters (lr:hierarchicalSubject "Characters|Name"). */
+  characters: string[];
   description: string | null;
   favorite: boolean;
   rating: number;
@@ -76,6 +78,7 @@ export interface CategoryProfile {
   subcategories: SubcategorySummary[];
   tags: NameCount[];
   people: NameCount[];
+  characters: NameCount[];
 }
 
 export interface MediaFilters {
@@ -83,6 +86,7 @@ export interface MediaFilters {
   sub?: string;
   tags?: string[];
   person?: string[];
+  character?: string[];
   q?: string;
   from?: string;
   to?: string;
@@ -150,6 +154,8 @@ export interface Changes {
   removeTags?: string[];
   addPeople?: string[];
   removePeople?: string[];
+  addCharacters?: string[];
+  removeCharacters?: string[];
   renameTag?: { from: string; to: string };
   primaryTag?: string | null;
   placement?: { category: string | null; subcategory: string | null };
@@ -163,6 +169,7 @@ export interface Changes {
 export interface MetadataFields {
   tags: string[];
   people: string[];
+  characters?: string[];
   description: string | null;
   rating: number;
   takenAt: string | null;
@@ -246,10 +253,20 @@ export interface Source {
   pending: number;
 }
 
+/** GET /media/tags: usage counts, most used first. */
+export interface TagLists {
+  topics: NameCount[];
+  people: NameCount[];
+  characters: NameCount[];
+}
+
+/** A person is never a folder name; a character can be. */
+export type TagKind = 'topic' | 'person' | 'character';
+
 export interface TagInfo {
   key: string;
   name: string;
-  kind: 'topic' | 'person';
+  kind: TagKind;
   count: number;
   primaryCount: number;
 }

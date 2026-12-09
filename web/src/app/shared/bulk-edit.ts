@@ -40,11 +40,13 @@ export function errorMessage(err: unknown): string {
       @if (!plan()) {
         <form class="form" (ngSubmit)="preview()">
           <fieldset>
-            <legend>Tags and people</legend>
+            <legend>Tags, people and characters</legend>
             <label>Add tags <input name="addTags" [(ngModel)]="form.addTags" placeholder="beach, sunset" list="bulk-topics" /></label>
             <label>Remove tags <input name="removeTags" [(ngModel)]="form.removeTags" list="bulk-topics" /></label>
             <label>Add people <input name="addPeople" [(ngModel)]="form.addPeople" placeholder="Ana" list="bulk-people" /></label>
             <label>Remove people <input name="removePeople" [(ngModel)]="form.removePeople" list="bulk-people" /></label>
+            <label>Add characters <input name="addCharacters" [(ngModel)]="form.addCharacters" placeholder="Asuka Langley" list="bulk-characters" /></label>
+            <label>Remove characters <input name="removeCharacters" [(ngModel)]="form.removeCharacters" list="bulk-characters" /></label>
           </fieldset>
 
           <fieldset>
@@ -164,6 +166,11 @@ export function errorMessage(err: unknown): string {
           <option [value]="p.name"></option>
         }
       </datalist>
+      <datalist id="bulk-characters">
+        @for (c of tags().characters; track c.name) {
+          <option [value]="c.name"></option>
+        }
+      </datalist>
       <datalist id="bulk-categories">
         @for (c of categories(); track c.name) {
           <option [value]="c.name"></option>
@@ -181,7 +188,7 @@ export class BulkEdit implements OnInit {
   /** Emits true when an operation ran, so the page can reload. */
   readonly closed = output<boolean>();
 
-  readonly tags = toSignal(this.api.tags(), { initialValue: { topics: [], people: [] } });
+  readonly tags = toSignal(this.api.tags(), { initialValue: { topics: [], people: [], characters: [] } });
   readonly categories = toSignal(this.api.categories(), { initialValue: [] });
 
   form: BulkForm = emptyBulkForm();

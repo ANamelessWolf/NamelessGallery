@@ -1,4 +1,5 @@
 import { extname } from 'node:path';
+import { hierarchyWithCharacters } from '../metadata/metadata.mapping.js';
 import type { MediaType } from '../common/media-types.js';
 import { wallTime, type MetadataFields } from './edit-state.js';
 
@@ -24,16 +25,29 @@ const exifDate = (wall: string) => wall.replace(/^(\d{4})-(\d{2})-(\d{2})T/, '$1
 
 export type WriteTags = Record<string, string | number | string[] | null>;
 
-export function tagsToWrite(fields: Partial<MetadataFields>, ctx: { path: string; type: MediaType }): WriteTags {
+/**
+ * `hierarchy` is the file's current lr:hierarchicalSubject: entries outside
+ * "Characters|" (written by other apps) are kept.
+ */
+export function tagsToWrite(
+  fields: Partial<MetadataFields>,
+  ctx: { path: string; type: MediaType; hierarchy?: unknown },
+): WriteTags {
   const out: WriteTags = {};
   const video = ctx.type === 'video';
 
-  if (fields.tags !== undefined || fields.people !== undefined) {
+  if (fields.tags !== undefined || fields.people !== undefined || fields.characters !== undefined) {
     const tags = fields.tags ?? [];
     const people = fields.people ?? [];
-    const subject = [...tags, ...people];
+    const characters = fields.characters ?? [];
+    const subject = [...tags, ...people, ...characters];
     out['XMP-dc:Subject'] = subject.length ? subject : null;
     out['XMP-iptcExt:PersonInImage'] = people.length ? people : null;
+    // Operations recorded before characters existed carry no list: leave the hierarchy alone.
+    if (fields.characters !== undefined) {
+      const hierarchy = hierarchyWithCharacters(ctx.hierarchy, characters);
+      out['XMP-lr:HierarchicalSubject'] = hierarchy.length ? hierarchy : null;
+    }
     if (!video) {
       if (isJpeg(ctx.path)) {
         out['IPTC:Keywords'] = tags.length ? tags : null;

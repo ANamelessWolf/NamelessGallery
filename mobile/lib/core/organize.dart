@@ -10,7 +10,7 @@ import 'dart:math' as math;
 List<String> splitList(String value) =>
     value.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
 
-/// Builds the `changes` of `PATCH /media/bulk` for one file: tags and people
+/// Builds the `changes` of `PATCH /media/bulk` for one file: tags, people and characters
 /// to add and remove (case-insensitive diff) and a new category / subcategory.
 /// Returns null when nothing changes.
 Map<String, dynamic>? buildChanges({
@@ -18,6 +18,8 @@ Map<String, dynamic>? buildChanges({
   required List<String> afterTags,
   List<String> beforePeople = const [],
   List<String> afterPeople = const [],
+  List<String> beforeCharacters = const [],
+  List<String> afterCharacters = const [],
   required String? beforeCategory,
   required String? beforeSubcategory,
   required String category,
@@ -35,6 +37,7 @@ Map<String, dynamic>? buildChanges({
 
   final (:add, :remove) = diff(beforeTags, afterTags);
   final people = diff(beforePeople, afterPeople);
+  final characters = diff(beforeCharacters, afterCharacters);
 
   final cat = category.trim();
   final sub = cat.isEmpty ? '' : subcategory.trim();
@@ -45,6 +48,8 @@ Map<String, dynamic>? buildChanges({
     if (remove.isNotEmpty) 'removeTags': remove,
     if (people.add.isNotEmpty) 'addPeople': people.add,
     if (people.remove.isNotEmpty) 'removePeople': people.remove,
+    if (characters.add.isNotEmpty) 'addCharacters': characters.add,
+    if (characters.remove.isNotEmpty) 'removeCharacters': characters.remove,
     if (moved) 'placement': {'category': cat.isEmpty ? null : cat, 'subcategory': sub.isEmpty ? null : sub},
   };
   return changes.isEmpty ? null : changes;

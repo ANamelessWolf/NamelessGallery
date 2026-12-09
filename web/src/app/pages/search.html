@@ -26,6 +26,10 @@
     <input name="person" [(ngModel)]="form['person']" placeholder="Ana" list="people-list" />
   </label>
   <label>
+    Characters (all of)
+    <input name="character" [(ngModel)]="form['character']" placeholder="Asuka Langley" list="character-list" />
+  </label>
+  <label>
     From
     <input type="date" name="from" [(ngModel)]="form['from']" />
   </label>
@@ -62,6 +66,11 @@
       <option [value]="p.name"></option>
     }
   </datalist>
+  <datalist id="character-list">
+    @for (c of allTags().characters; track c.name) {
+      <option [value]="c.name"></option>
+    }
+  </datalist>
   <datalist id="subs">
     <option [value]="noSub">(No subcategory)</option>
   </datalist>
@@ -80,6 +89,14 @@
       <button type="button" class="chip person" (click)="addTag('person', p.name)">{{ p.name }} <small class="muted">{{ p.count }}</small></button>
     }
   </div>
+  @if (allTags().characters.length) {
+    <p class="muted small">Characters</p>
+    <div class="chips">
+      @for (c of allTags().characters; track c.name) {
+        <button type="button" class="chip character" (click)="addTag('character', c.name)">🎭 {{ c.name }} <small class="muted">{{ c.count }}</small></button>
+      }
+    </div>
+  }
 } @else {
   <app-selection-bar [selection]="selection" [items]="list.items()" (changed)="reload()" />
   <app-media-grid

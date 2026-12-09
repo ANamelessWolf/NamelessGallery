@@ -8,6 +8,8 @@ export interface BulkForm {
   removeTags: string;
   addPeople: string;
   removePeople: string;
+  addCharacters: string;
+  removeCharacters: string;
   primaryTag: Mode3;
   primaryTagValue: string;
   move: boolean;
@@ -31,6 +33,8 @@ export function emptyBulkForm(offset = browserOffset()): BulkForm {
     removeTags: '',
     addPeople: '',
     removePeople: '',
+    addCharacters: '',
+    removeCharacters: '',
     primaryTag: 'keep',
     primaryTagValue: '',
     move: false,
@@ -84,6 +88,8 @@ export function buildChanges(form: BulkForm): { changes: Changes; errors: string
     ['removeTags', form.removeTags],
     ['addPeople', form.addPeople],
     ['removePeople', form.removePeople],
+    ['addCharacters', form.addCharacters],
+    ['removeCharacters', form.removeCharacters],
   ];
   for (const [key, raw] of lists) {
     const values = splitList(raw);

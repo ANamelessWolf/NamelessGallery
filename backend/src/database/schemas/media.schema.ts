@@ -21,9 +21,11 @@ export class Media {
   @Prop({ type: String, default: null }) subcategory!: string | null;
   /** Tag given by the third folder level. Always tags[0] when set. */
   @Prop({ type: String, default: null }) primaryTag!: string | null;
-  /** Topic tags (dc:subject minus people). The primary tag first. */
+  /** Topic tags (dc:subject minus people and characters). The primary tag first (unless it is a character). */
   @Prop({ type: [String], default: [] }) tags!: string[];
   @Prop({ type: [String], default: [] }) people!: string[];
+  /** Animated / fictional characters (XMP lr:hierarchicalSubject "Characters|Name"). */
+  @Prop({ type: [String], default: [] }) characters!: string[];
   @Prop({ type: String, default: null }) description!: string | null;
   /** XMP Rating (0-5). */
   @Prop({ type: Number, default: 0 }) rating!: number;
@@ -75,6 +77,7 @@ export const MediaSchema = SchemaFactory.createForClass(Media);
 MediaSchema.index({ root: 1, path: 1 }, { unique: true });
 MediaSchema.index({ tags: 1 });
 MediaSchema.index({ people: 1 });
+MediaSchema.index({ characters: 1 });
 MediaSchema.index({ category: 1, subcategory: 1, takenAt: -1 });
 MediaSchema.index({ takenAt: -1, _id: -1 });
 MediaSchema.index({ hash: 1 });

@@ -53,9 +53,13 @@ export class MediaService {
     return { ...toMediaDto(doc), duplicates, windowsPath: hostPath(this.config.hostPaths[doc.root], doc.path) };
   }
 
-  /** All topic tags and people with usage counts. */
-  async listTags(): Promise<{ topics: Array<{ name: string; count: number }>; people: Array<{ name: string; count: number }> }> {
-    const [topics, people, kinds] = await Promise.all([
+  /** All topic tags, people and characters with usage counts. */
+  async listTags(): Promise<{
+    topics: Array<{ name: string; count: number }>;
+    people: Array<{ name: string; count: number }>;
+    characters: Array<{ name: string; count: number }>;
+  }> {
+    const [topics, people, characters, kinds] = await Promise.all([
       this.media.aggregate<{ _id: string; count: number }>([
         { $match: { missing: false } },
         { $unwind: '$tags' },
@@ -68,6 +72,12 @@ export class MediaService {
         { $group: { _id: '$people', count: { $sum: 1 } } },
         { $sort: { count: -1, _id: 1 } },
       ]),
+      this.media.aggregate<{ _id: string; count: number }>([
+        { $match: { missing: false } },
+        { $unwind: '$characters' },
+        { $group: { _id: '$characters', count: { $sum: 1 } } },
+        { $sort: { count: -1, _id: 1 } },
+      ]),
       this.tags.find({}, { key: 1, name: 1, kind: 1 }).lean(),
     ]);
     const declaredPeople = kinds.filter((k) => k.kind === 'person');
@@ -76,6 +86,14 @@ export class MediaService {
     return {
       topics: topics.map((t) => ({ name: t._id, count: t.count })),
       people: [...peopleMap.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+      characters: withDeclared(characters, kinds.filter((k) => k.kind === 'character')),
     };
   }
+}
+
+/** Usage counts plus catalog entries not used by any file yet (count 0), most used first. */
+function withDeclared(rows: Array<{ _id: string; count: number }>, declared: Array<{ key: string; name: string }>) {
+  const map = new Map(rows.map((r) => [r._id.toLowerCase(), { name: r._id, count: r.count }]));
+  for (const d of declared) if (!map.has(d.key)) map.set(d.key, { name: d.name, count: 0 });
+  return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
