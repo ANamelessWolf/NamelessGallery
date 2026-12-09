@@ -57,6 +57,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
     final m = change.after;
     if ((m.category ?? '').toLowerCase() != widget.name.toLowerCase()) return true;
     if (_duplicates && !m.duplicate) return true;
+    if (_unknown && (m.people.isNotEmpty || m.characters.isNotEmpty)) return true;
     return _sub != null && (m.subcategory ?? '').toLowerCase() != _sub!.toLowerCase();
   }
 
@@ -78,6 +79,9 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
 
   /// Only copies of another file, shown in the grid to select and delete them.
   bool _duplicates = false;
+
+  /// Only files without people or characters, to name who is in them (shown as posts with quick edit).
+  bool _unknown = false;
   late final PagedController<MediaItem> _list = PagedController(_fetch)..addListener(() => setState(() {}));
 
   MediaFilters get _filters => MediaFilters(
@@ -90,6 +94,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
     characters: [?_character],
     untagged: _untagged,
     duplicates: _duplicates,
+    unknown: _unknown,
   );
 
   Future<PageResult<MediaItem>> _fetch(String? cursor) => _api.media(_filters, cursor: cursor);
@@ -331,33 +336,51 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
               ),
             ),
         ]),
-        if (names.people.isNotEmpty || names.characters.isNotEmpty)
-          row([
-            for (final person in names.people)
-              chip(
-                FilterChip(
-                  avatar: const Icon(Icons.person_outline, size: 16),
-                  label: Text(person.name),
-                  selected: _person == person.name,
-                  onSelected: (on) => _apply(() {
-                    _untagged = false;
-                    _person = on ? person.name : null;
-                  }),
-                ),
+        row([
+          chip(
+            FilterChip(
+              avatar: const Icon(Icons.person_off_outlined, size: 16),
+              label: const Text('Unknown'),
+              tooltip: 'No people or characters yet',
+              selected: _unknown,
+              onSelected: (on) => _apply(() {
+                // Files without anyone: person and character filters cannot apply.
+                _unknown = on;
+                if (on) {
+                  _person = null;
+                  _character = null;
+                  _feedView = true;
+                }
+              }),
+            ),
+          ),
+          for (final person in names.people)
+            chip(
+              FilterChip(
+                avatar: const Icon(Icons.person_outline, size: 16),
+                label: Text(person.name),
+                selected: _person == person.name,
+                onSelected: (on) => _apply(() {
+                  _untagged = false;
+                  _unknown = false;
+                  _person = on ? person.name : null;
+                }),
               ),
-            for (final c in names.characters)
-              chip(
-                FilterChip(
-                  avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
-                  label: Text(c.name),
-                  selected: _character == c.name,
-                  onSelected: (on) => _apply(() {
-                    _untagged = false;
-                    _character = on ? c.name : null;
-                  }),
-                ),
+            ),
+          for (final c in names.characters)
+            chip(
+              FilterChip(
+                avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
+                label: Text(c.name),
+                selected: _character == c.name,
+                onSelected: (on) => _apply(() {
+                  _untagged = false;
+                  _unknown = false;
+                  _character = on ? c.name : null;
+                }),
               ),
-          ]),
+            ),
+        ]),
       ],
     );
   }

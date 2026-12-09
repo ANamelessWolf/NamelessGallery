@@ -45,6 +45,8 @@ export const mediaQuerySchema = z.object({
   favorite: z.stringbool().optional(),
   /** true: files without people, characters or tags (the primary tag, its folder, does not count). */
   untagged: z.stringbool().optional(),
+  /** true: files without people or characters (tags may be there). */
+  unknown: z.stringbool().optional(),
   /** true: only copies of another file (same content; the original is left out, see duplicates.ts). */
   duplicates: z.stringbool().optional(),
   root: z.string().optional(),
@@ -68,6 +70,11 @@ export function bboxFilter(b: { west: number; south: number; east: number; north
     ...lat,
     $or: [{ 'location.coordinates.0': { $gte: b.west } }, { 'location.coordinates.0': { $lte: b.east } }],
   };
+}
+
+/** Files with nobody in them: no people and no characters (missing fields count as empty). */
+export function unknownFilter(): QueryFilter<Media> {
+  return { 'people.0': { $exists: false }, 'characters.0': { $exists: false } };
 }
 
 /** Files with no people, no characters and no tag besides the primary tag (its folder). */
@@ -114,6 +121,7 @@ export function buildMediaFilter(q: Omit<MediaQuery, 'cursor' | 'limit'>): Query
   if (q.favorite != null) and.push({ favorite: q.favorite });
   if (q.inbox != null) and.push({ inbox: q.inbox });
   if (q.untagged) and.push(untaggedFilter());
+  if (q.unknown) and.push(unknownFilter());
   if (q.folder != null) {
     const folder = q.folder.replace(/^\/+|\/+$/g, '');
     and.push({ path: new RegExp(folder ? `^${escapeRegex(folder)}/[^/]+$` : '^[^/]+$') });

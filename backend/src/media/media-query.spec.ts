@@ -1,4 +1,4 @@
-import { buildMediaFilter, mediaQuerySchema, NO_SUBCATEGORY, untaggedFilter } from './media-query.js';
+import { buildMediaFilter, mediaQuerySchema, NO_SUBCATEGORY, unknownFilter, untaggedFilter } from './media-query.js';
 import { parseRange } from './file-streaming.js';
 
 const parse = (q: Record<string, string>) => mediaQuerySchema.parse(q);
@@ -13,6 +13,13 @@ describe('buildMediaFilter', () => {
       $and: [{ missing: false }, { category: 'Cosplay' }, untaggedFilter()],
     });
     expect(buildMediaFilter(parse({ untagged: 'false' }))).toEqual({ missing: false });
+  });
+
+  it('unknown keeps files without people or characters', () => {
+    expect(buildMediaFilter(parse({ sub: 'Ranma', unknown: 'true' }))).toEqual({
+      $and: [{ missing: false }, { subcategory: 'Ranma' }, { 'people.0': { $exists: false }, 'characters.0': { $exists: false } }],
+    });
+    expect(unknownFilter()).toEqual({ 'people.0': { $exists: false }, 'characters.0': { $exists: false } });
   });
 
   it('combines category, subcategory, tags and people', () => {

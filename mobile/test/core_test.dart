@@ -53,6 +53,11 @@ void main() {
       expect(const MediaFilters(sub: 'Ranma', duplicates: true).toQuery(), {'sub': 'Ranma', 'duplicates': 'true'});
       expect(const MediaFilters(duplicates: true).isEmpty, isFalse);
     });
+
+    test('unknown', () {
+      expect(const MediaFilters(sub: 'Ranma', unknown: true).toQuery(), {'sub': 'Ranma', 'unknown': 'true'});
+      expect(const MediaFilters(unknown: true).isEmpty, isFalse);
+    });
   });
 
   test('media offset time', () {

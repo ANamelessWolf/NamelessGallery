@@ -269,6 +269,7 @@ class MediaFilters {
     this.favorite,
     this.untagged = false,
     this.duplicates = false,
+    this.unknown = false,
     this.anyTag = false,
     this.bbox,
   });
@@ -293,6 +294,9 @@ class MediaFilters {
   /// Only copies of another file (same content); originals are left out.
   final bool duplicates;
 
+  /// Only files without people or characters (tags may be there).
+  final bool unknown;
+
   /// Files with any of [tags] (OR) instead of all of them (AND).
   final bool anyTag;
   final List<double>? bbox;
@@ -310,6 +314,7 @@ class MediaFilters {
       favorite == null &&
       !untagged &&
       !duplicates &&
+      !unknown &&
       bbox == null;
 
   String _date(DateTime d) =>
@@ -329,6 +334,7 @@ class MediaFilters {
     if (favorite != null) 'favorite': favorite.toString(),
     if (untagged) 'untagged': 'true',
     if (duplicates) 'duplicates': 'true',
+    if (unknown) 'unknown': 'true',
     if (bbox != null) 'bbox': bbox!.join(','),
   };
 
@@ -358,6 +364,7 @@ class MediaFilters {
     favorite: favorite ?? this.favorite,
     untagged: untagged ?? this.untagged,
     duplicates: duplicates,
+    unknown: unknown,
     anyTag: anyTag,
     bbox: bbox,
   );
