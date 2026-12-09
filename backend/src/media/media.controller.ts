@@ -36,6 +36,12 @@ export class MediaController {
     return this.media.get(id);
   }
 
+  /** Other files with the same content; `original: true` marks the one copies are compared to. */
+  @Get(':id/copies')
+  copies(@Param('id') id: string) {
+    return this.media.copies(id);
+  }
+
   @Get(':id/thumb')
   async thumb(
     @Param('id') id: string,

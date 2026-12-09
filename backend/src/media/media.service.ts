@@ -65,6 +65,27 @@ export class MediaService {
     };
   }
 
+  /**
+   * The other files with the same content as `id`, the original first. Which one is the
+   * original is decided over the whole group; files of hidden tags (#NSFW, #Private) are not listed.
+   */
+  async copies(id: string): Promise<{ items: Array<MediaDto & { original: boolean }> }> {
+    const doc = await this.findDoc(id);
+    const [copies, docs] = await Promise.all([
+      this.copiesAmong([doc.hash]),
+      this.media
+        .find({ hash: doc.hash, missing: false, _id: { $ne: doc._id }, ...(await this.settings.hiddenMediaFilter()) })
+        .lean(),
+    ]);
+    const items = docs
+      .map((d) => {
+        const copy = copies.has(String(d._id));
+        return { ...toMediaDto(d), duplicate: copy, original: !copy };
+      })
+      .sort((a, b) => Number(b.original) - Number(a.original) || a.path.localeCompare(b.path));
+    return { items };
+  }
+
   /** Which files with these hashes are copies (their originals may be anywhere in the library). */
   private async copiesAmong(hashes: string[]): Promise<Set<string>> {
     if (hashes.length === 0) return new Set();

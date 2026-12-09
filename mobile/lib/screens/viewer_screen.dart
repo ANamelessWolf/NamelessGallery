@@ -458,12 +458,67 @@ class _InfoSheetState extends State<_InfoSheet> {
   /// Details endpoint: adds the Windows path.
   MediaItem? _details;
 
+  /// Other files with the same content (the original first); empty when there are none.
+  List<({MediaItem item, bool original})> _copies = const [];
+
   @override
   void initState() {
     super.initState();
-    context.read<ApiClient>().item(widget.media.id).then((d) {
+    final api = context.read<ApiClient>();
+    api.item(widget.media.id).then((d) {
       if (mounted) setState(() => _details = d);
     }, onError: (_) {});
+    api.copies(widget.media.id).then((c) {
+      if (mounted) setState(() => _copies = c);
+    }, onError: (_) {});
+  }
+
+  /// Closes the sheet and opens one copy in a viewer of its own.
+  void _openCopy(BuildContext context, MediaItem item) {
+    final router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    router.push('/viewer', extra: ViewerArgs([item], 0));
+  }
+
+  Widget _copiesSection(BuildContext context, MediaItem m) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    String folder(MediaItem c) {
+      final i = c.path.lastIndexOf('/');
+      return i < 0 ? c.root : '${c.root}/${c.path.substring(0, i)}';
+    }
+
+    final self = (_details ?? m).duplicate;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 32),
+        Text(self ? 'This file is a copy' : 'This file is the original', style: theme.textTheme.titleSmall),
+        Text(
+          'Same content in ${_copies.length} other ${_copies.length == 1 ? 'file' : 'files'}:',
+          style: TextStyle(color: scheme.outline),
+        ),
+        const SizedBox(height: 4),
+        for (final c in _copies)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(width: 48, height: 48, child: MediaThumb(media: c.item, showBadges: false)),
+            ),
+            title: Text(folder(c.item), maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: Text(c.item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: c.original
+                ? Chip(
+                    label: const Text('Original'),
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: scheme.primaryContainer,
+                  )
+                : const Chip(label: Text('Copy'), visualDensity: VisualDensity.compact),
+            onTap: () => _openCopy(context, c.item),
+          ),
+      ],
+    );
   }
 
   /// Closes the sheet and opens the name's search results over the viewer.
@@ -533,6 +588,7 @@ class _InfoSheetState extends State<_InfoSheet> {
         if (m.width != null) _row('Size', '${m.width} × ${m.height} · ${formatBytes(m.sizeBytes)}'),
         if (m.durationSec != null) _row('Duration', formatDuration(m.durationSec)),
         if (m.motionPhoto) _row('Motion photo', 'The original keeps the video'),
+        if (_copies.isNotEmpty) _copiesSection(context, m),
       ],
     );
   }

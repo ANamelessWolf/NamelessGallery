@@ -274,6 +274,15 @@ class ApiClient {
   Future<MediaItem> item(String id) =>
       _call(() => _dio.get('/media/$id'), (d) => MediaItem.fromJson(d as Map<String, dynamic>));
 
+  /// Other files with the same content as [id], the original first.
+  Future<List<({MediaItem item, bool original})>> copies(String id) => _call(
+    () => _dio.get('/media/$id/copies'),
+    (d) => [
+      for (final e in (d as Map<String, dynamic>)['items'] as List<dynamic>)
+        if (e is Map<String, dynamic>) (item: MediaItem.fromJson(e), original: e['original'] == true),
+    ],
+  );
+
   Future<List<MapCluster>> mapClusters(List<double> bbox, int zoom) => _call(
     () => _dio.get('/map', queryParameters: {'bbox': bbox.join(','), 'zoom': zoom}),
     (d) => ((d as Map<String, dynamic>)['clusters'] as List<dynamic>)
