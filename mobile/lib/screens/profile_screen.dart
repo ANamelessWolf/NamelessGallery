@@ -6,6 +6,7 @@ import '../core/api_client.dart';
 import '../core/media_events.dart';
 import '../core/models.dart';
 import '../core/paged_controller.dart';
+import '../widgets/group_selection.dart';
 import '../widgets/media_grid.dart';
 import '../widgets/post_card.dart';
 import '../widgets/thumb.dart';
@@ -20,9 +21,18 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia {
+class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia, GroupSelection {
   @override
   PagedController<MediaItem> get mediaList => _list;
+
+  @override
+  List<MediaItem> get selectableItems => _list.items;
+
+  @override
+  void groupEdited() {
+    setState(() => _profile = _api.category(widget.name));
+    _list.reset();
+  }
 
   @override
   String get location => '/p/${widget.name}';
@@ -83,67 +93,87 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia 
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.name),
-        actions: [
-          IconButton(
-            tooltip: _feedView ? 'Grid view' : 'Feed view',
-            icon: Icon(_feedView ? Icons.grid_view : Icons.view_agenda_outlined),
-            onPressed: () => setState(() => _feedView = !_feedView),
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          _api.clearSuggestions();
-          setState(() => _profile = _api.category(widget.name));
-          await _list.reset();
-        },
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (n) => loadMoreOnScroll(n, _list.loadMore),
-          child: CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: FutureBuilder<CategoryProfile>(
-                  future: _profile,
-                  builder: (context, snap) {
-                    if (snap.hasError) return Padding(padding: const EdgeInsets.all(24), child: Text('${snap.error}'));
-                    if (!snap.hasData) {
-                      return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
-                    }
-                    return _header(snap.data!);
-                  },
+    final grid = !_feedView;
+    return PopScope(
+      // Back while selecting leaves selection mode.
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) stopSelecting();
+      },
+      child: Scaffold(
+        appBar: selecting && grid
+            ? selectionAppBar()
+            : AppBar(
+                title: Text(widget.name),
+                actions: [
+                  if (grid) selectButton(),
+                  IconButton(
+                    tooltip: _feedView ? 'Grid view' : 'Feed view',
+                    icon: Icon(_feedView ? Icons.grid_view : Icons.view_agenda_outlined),
+                    onPressed: () => setState(() {
+                      _feedView = !_feedView;
+                      selected = null;
+                    }),
+                  ),
+                ],
+              ),
+        body: RefreshIndicator(
+          onRefresh: () async {
+            _api.clearSuggestions();
+            setState(() => _profile = _api.category(widget.name));
+            await _list.reset();
+          },
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (n) => loadMoreOnScroll(n, _list.loadMore),
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: FutureBuilder<CategoryProfile>(
+                    future: _profile,
+                    builder: (context, snap) {
+                      if (snap.hasError) {
+                        return Padding(padding: const EdgeInsets.all(24), child: Text('${snap.error}'));
+                      }
+                      if (!snap.hasData) {
+                        return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
+                      }
+                      return _header(snap.data!);
+                    },
+                  ),
                 ),
-              ),
-              if (_feedView)
-                SliverList.builder(
-                  itemCount: _list.items.length,
-                  itemBuilder: (context, i) {
-                    final width = MediaQuery.sizeOf(context).width;
-                    return Center(
-                      child: SizedBox(
-                        width: width > 700 ? 620.0 : width,
-                        child: PostCard(
-                          key: ValueKey(_list.items[i].id),
-                          media: _list.items[i],
-                          onOpen: () => _open(i),
-                          onChanged: (m) => _list.items[i] = m,
+                if (_feedView)
+                  SliverList.builder(
+                    itemCount: _list.items.length,
+                    itemBuilder: (context, i) {
+                      final width = MediaQuery.sizeOf(context).width;
+                      return Center(
+                        child: SizedBox(
+                          width: width > 700 ? 620.0 : width,
+                          child: PostCard(
+                            key: ValueKey(_list.items[i].id),
+                            media: _list.items[i],
+                            onOpen: () => _open(i),
+                            onChanged: (m) => _list.items[i] = m,
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                )
-              else
-                SliverMediaGrid(items: _list.items, onTap: _open),
-              PagedFooter(
-                loading: _list.loading,
-                error: _list.error,
-                onRetry: _list.loadMore,
-                isEmpty: _list.items.isEmpty,
-                emptyText: 'No items match these filters.',
-              ),
-            ],
+                      );
+                    },
+                  )
+                else
+                  SliverMediaGrid(
+                    items: _list.items,
+                    selected: selected,
+                    onTap: (i) => selecting ? toggleSelected(_list.items[i]) : _open(i),
+                  ),
+                PagedFooter(
+                  loading: _list.loading,
+                  error: _list.error,
+                  onRetry: _list.loadMore,
+                  isEmpty: _list.items.isEmpty,
+                  emptyText: 'No items match these filters.',
+                ),
+              ],
+            ),
           ),
         ),
       ),

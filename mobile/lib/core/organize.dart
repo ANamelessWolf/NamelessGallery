@@ -7,8 +7,7 @@ import 'dart:math' as math;
 // ─── Metadata edit ─────────────────────────────────────────────────────────
 
 /// "a, b ,c" -> ["a","b","c"]
-List<String> splitList(String value) =>
-    value.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+List<String> splitList(String value) => value.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
 
 /// Builds the `changes` of `PATCH /media/bulk` for one file: tags, people and characters
 /// to add and remove (case-insensitive diff) and a new category / subcategory.
@@ -53,6 +52,26 @@ Map<String, dynamic>? buildChanges({
     if (moved) 'placement': {'category': cat.isEmpty ? null : cat, 'subcategory': sub.isEmpty ? null : sub},
   };
   return changes.isEmpty ? null : changes;
+}
+
+/// Names every list has (case-insensitive), in the first list's order and spelling.
+/// Group edits show only these: names some files lack are left as they are.
+List<String> commonNames(List<List<String>> lists) {
+  if (lists.isEmpty) return [];
+  final rest = [for (final l in lists.skip(1)) l.map((v) => v.toLowerCase()).toSet()];
+  final seen = <String>{};
+  return [
+    for (final v in lists.first)
+      if (seen.add(v.toLowerCase()) && rest.every((s) => s.contains(v.toLowerCase()))) v,
+  ];
+}
+
+/// The value all files share, or null when they differ (`mixed`).
+({String? value, bool mixed}) commonValue(List<String?> values) {
+  if (values.isEmpty) return (value: null, mixed: false);
+  final first = values.first;
+  final same = values.every((v) => v == first);
+  return (value: same ? first : null, mixed: !same);
 }
 
 /// Same rules as the server's folder names (validateFolderName in

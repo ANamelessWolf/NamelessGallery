@@ -16,10 +16,13 @@ ThumbSize thumbSizeFor(double cellWidth, double devicePixelRatio) =>
     cellWidth * devicePixelRatio > 360 ? ThumbSize.medium : ThumbSize.small;
 
 class SliverMediaGrid extends StatelessWidget {
-  const SliverMediaGrid({super.key, required this.items, required this.onTap});
+  const SliverMediaGrid({super.key, required this.items, required this.onTap, this.selected});
 
   final List<MediaItem> items;
   final void Function(int index) onTap;
+
+  /// Ids picked in selection mode (a round check on every cell); null = not selecting.
+  final Set<String>? selected;
 
   @override
   Widget build(BuildContext context) {
@@ -34,18 +37,55 @@ class SliverMediaGrid extends StatelessWidget {
             mainAxisSpacing: 2,
             crossAxisSpacing: 2,
           ),
-          delegate: SliverChildBuilderDelegate(
-            (context, i) => GestureDetector(
+          delegate: SliverChildBuilderDelegate((context, i) {
+            final thumb = Hero(
+              tag: 'media-${items[i].id}',
+              child: MediaThumb(media: items[i], size: size),
+            );
+            final picked = selected;
+            return GestureDetector(
               onTap: () => onTap(i),
-              child: Hero(
-                tag: 'media-${items[i].id}',
-                child: MediaThumb(media: items[i], size: size),
-              ),
-            ),
-            childCount: items.length,
-          ),
+              child: picked == null ? thumb : _Selectable(selected: picked.contains(items[i].id), child: thumb),
+            );
+          }, childCount: items.length),
         );
       },
+    );
+  }
+}
+
+class _Selectable extends StatelessWidget {
+  const _Selectable({required this.selected, required this.child});
+  final bool selected;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedPadding(
+          duration: const Duration(milliseconds: 120),
+          padding: EdgeInsets.all(selected ? 8 : 0),
+          child: child,
+        ),
+        if (selected) ColoredBox(color: scheme.primary.withValues(alpha: 0.15)),
+        Positioned(
+          top: 6,
+          right: 6,
+          child: Container(
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: selected ? scheme.primary : Colors.black26,
+              border: Border.all(color: Colors.white, width: 2),
+            ),
+            child: selected ? Icon(Icons.check, size: 16, color: scheme.onPrimary) : null,
+          ),
+        ),
+      ],
     );
   }
 }

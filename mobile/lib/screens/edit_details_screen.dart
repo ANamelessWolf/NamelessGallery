@@ -8,22 +8,37 @@ import '../widgets/character_picker.dart';
 import '../widgets/person_picker.dart';
 import '../widgets/plan_flow.dart';
 
-/// Edits the tags, people, characters and the category / subcategory (folder) of one file.
-/// Pops with `true` when an operation ran.
+/// Edits the tags, people, characters and the category / subcategory (folder)
+/// of one file or of a group. A group shows only the names all its files
+/// share; the others are left as they are. Pops with `true` when an operation ran.
 class EditDetailsScreen extends StatefulWidget {
-  const EditDetailsScreen({super.key, required this.media});
-  final MediaItem media;
+  EditDetailsScreen({super.key, required MediaItem media}) : items = [media];
+  const EditDetailsScreen.group({super.key, required this.items});
+  final List<MediaItem> items;
 
   @override
   State<EditDetailsScreen> createState() => _EditDetailsScreenState();
 }
 
 class _EditDetailsScreenState extends State<EditDetailsScreen> {
-  late final List<String> _tags = [...widget.media.tags];
-  late final List<String> _people = [...widget.media.people];
-  late final List<String> _characters = [...widget.media.characters];
-  late final _category = TextEditingController(text: widget.media.category ?? '');
-  late final _subcategory = TextEditingController(text: widget.media.subcategory ?? '');
+  late final List<MediaItem> _items = widget.items;
+  bool get _isGroup => _items.length > 1;
+
+  // What the files have in common (everything, for a single file).
+  late final List<String> _beforeTags = commonNames([for (final m in _items) m.tags]);
+  late final List<String> _beforePeople = commonNames([for (final m in _items) m.people]);
+  late final List<String> _beforeCharacters = commonNames([for (final m in _items) m.characters]);
+  late final _beforeCategory = commonValue([for (final m in _items) m.category]);
+  late final _beforeSubcategory = _beforeCategory.mixed
+      ? (value: null, mixed: true)
+      : commonValue([for (final m in _items) m.subcategory]);
+  late final String? _primaryTag = commonValue([for (final m in _items) m.primaryTag]).value;
+
+  late final List<String> _tags = [..._beforeTags];
+  late final List<String> _people = [..._beforePeople];
+  late final List<String> _characters = [..._beforeCharacters];
+  late final _category = TextEditingController(text: _beforeCategory.value ?? '');
+  late final _subcategory = TextEditingController(text: _beforeSubcategory.value ?? '');
   final _categoryFocus = FocusNode();
   final _subcategoryFocus = FocusNode();
   TextEditingController? _tagInput;
@@ -60,7 +75,7 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     final name = _category.text.trim();
     if (name == _subcategoriesOf) return;
     _subcategoriesOf = name;
-    if (name.isEmpty || !_categories.contains(name) && name != widget.media.category) {
+    if (name.isEmpty || !_categories.contains(name) && name != _beforeCategory.value) {
       setState(() => _subcategories = []);
       return;
     }
@@ -138,14 +153,15 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
   }
 
   Map<String, dynamic>? get _changes => buildChanges(
-    beforeTags: widget.media.tags,
+    beforeTags: _beforeTags,
     afterTags: _tags,
-    beforePeople: widget.media.people,
+    beforePeople: _beforePeople,
     afterPeople: _people,
-    beforeCharacters: widget.media.characters,
+    beforeCharacters: _beforeCharacters,
     afterCharacters: _characters,
-    beforeCategory: widget.media.category,
-    beforeSubcategory: widget.media.subcategory,
+    // Mixed folders start empty: an empty field keeps each file where it is.
+    beforeCategory: _beforeCategory.value,
+    beforeSubcategory: _beforeSubcategory.value,
     category: _category.text,
     subcategory: _subcategory.text,
   );
@@ -159,25 +175,31 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     final api = context.read<ApiClient>();
     final op = await previewAndApply(
       context,
-      request: (dryRun) => api.bulkEdit([widget.media.id], changes, dryRun: dryRun),
+      request: (dryRun) => api.bulkEdit([for (final m in _items) m.id], changes, dryRun: dryRun),
     );
     if (op != null && mounted) Navigator.of(context).pop(true);
   }
 
   @override
   Widget build(BuildContext context) {
-    final m = widget.media;
     final muted = Theme.of(context).colorScheme.outline;
     final valid = _categoryError == null && _subcategoryError == null;
+    final primary = _primaryTag;
+    final mixedFolder = _beforeCategory.mixed || _beforeSubcategory.mixed;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Edit details'),
+        title: Text(_isGroup ? 'Edit ${_items.length} files' : 'Edit details'),
         actions: [TextButton(onPressed: valid && _changes != null ? _save : null, child: const Text('Save'))],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(m.name, style: TextStyle(color: muted)),
+          Text(
+            _isGroup
+                ? 'Only what all ${_items.length} files share is shown. What you add or remove applies to all of them.'
+                : _items.first.name,
+            style: TextStyle(color: muted),
+          ),
           const SizedBox(height: 16),
           Text('Tags', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
@@ -188,7 +210,7 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
               for (final t in _tags)
                 InputChip(
                   label: Text('#$t'),
-                  avatar: m.primaryTag != null && t.toLowerCase() == m.primaryTag!.toLowerCase()
+                  avatar: primary != null && t.toLowerCase() == primary.toLowerCase()
                       ? const Icon(Icons.folder_outlined, size: 16)
                       : null,
                   onDeleted: () => setState(() => _tags.remove(t)),
@@ -220,11 +242,13 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
               );
             },
           ),
-          if (m.primaryTag != null)
+          if (primary != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                '"${m.primaryTag}" names the folder of this file; removing it moves the file up to its subcategory.',
+                _isGroup
+                    ? '"$primary" names the folder of these files; removing it moves them up to their subcategory.'
+                    : '"$primary" names the folder of this file; removing it moves the file up to its subcategory.',
                 style: TextStyle(color: muted, fontSize: 12),
               ),
             ),
@@ -274,7 +298,7 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
           _suggestField(
             controller: _category,
             focus: _categoryFocus,
-            label: 'Category',
+            label: _beforeCategory.mixed ? 'Category (mixed)' : 'Category',
             options: () => _categories,
             error: _categoryError,
             onChanged: () {
@@ -285,15 +309,20 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
           _suggestField(
             controller: _subcategory,
             focus: _subcategoryFocus,
-            label: 'Subcategory',
+            label: _beforeSubcategory.mixed ? 'Subcategory (mixed)' : 'Subcategory',
             options: () => _subcategories,
             error: _subcategoryError,
             enabled: _category.text.trim().isNotEmpty,
           ),
           const SizedBox(height: 8),
           Text(
-            'Changing them moves the file to Category/Subcategory${m.primaryTag != null ? '/${m.primaryTag}' : ''}. '
-            'An empty category moves it to the unsorted folder. You will see a preview first.',
+            mixedFolder
+                ? 'The files are in different folders: an empty field keeps each one where it is. '
+                      'Filling it in moves all of them to Category/Subcategory${primary != null ? '/$primary' : ''}. '
+                      'You will see a preview first.'
+                : 'Changing them moves the ${_isGroup ? 'files' : 'file'} to '
+                      'Category/Subcategory${primary != null ? '/$primary' : ''}. '
+                      'An empty category moves ${_isGroup ? 'them' : 'it'} to the unsorted folder. You will see a preview first.',
             style: TextStyle(color: muted, fontSize: 12),
           ),
         ],

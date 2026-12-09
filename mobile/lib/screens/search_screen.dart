@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../core/api_client.dart';
 import '../core/models.dart';
 import '../core/paged_controller.dart';
+import '../widgets/group_selection.dart';
 import '../widgets/media_grid.dart';
 import '../widgets/post_card.dart';
 import 'viewer_screen.dart';
@@ -26,7 +27,13 @@ class SearchScreen extends StatefulWidget {
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends State<SearchScreen> {
+class _SearchScreenState extends State<SearchScreen> with GroupSelection {
+  @override
+  List<MediaItem> get selectableItems => _list.items;
+
+  @override
+  void groupEdited() => _list.reset();
+
   /// Grid or feed (posts with quick classification); remembered for the session.
   static bool _feedView = false;
 
@@ -124,184 +131,204 @@ class _SearchScreenState extends State<SearchScreen> {
     final dateText = f.from == null
         ? 'Any date'
         : '${DateFormat.yMMMd().format(f.from!)} – ${DateFormat.yMMMd().format(f.to!)}';
-    return Scaffold(
-      appBar: AppBar(
-        title: TextField(
-          controller: _text,
-          textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(hintText: 'Search name, place, tag…', border: InputBorder.none),
-          onSubmitted: (v) => _set(_rebuild(q: v.trim())),
-        ),
-        actions: [
-          IconButton(
-            tooltip: _feedView ? 'Grid view' : 'Feed view',
-            icon: Icon(_feedView ? Icons.grid_view : Icons.view_agenda_outlined),
-            onPressed: () => setState(() => _feedView = !_feedView),
-          ),
-          if (!f.isEmpty)
-            IconButton(
-              tooltip: 'Clear',
-              icon: const Icon(Icons.clear),
-              onPressed: () {
-                _text.clear();
-                _set(const MediaFilters());
-              },
-            ),
-        ],
-      ),
-      body: NotificationListener<ScrollNotification>(
-        onNotification: (n) => loadMoreOnScroll(n, _list.loadMore),
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    FutureBuilder<List<CategorySummary>>(
-                      future: _categories,
-                      builder: (context, snap) => PopupMenuButton<String>(
-                        onSelected: (v) => _set(v.isEmpty ? _rebuild(clearCategory: true) : _rebuild(category: v)),
-                        itemBuilder: (_) => [
-                          const PopupMenuItem(value: '', child: Text('Any category')),
-                          for (final c in snap.data ?? <CategorySummary>[])
-                            PopupMenuItem(value: c.name, child: Text(c.name)),
-                        ],
-                        child: Chip(
-                          avatar: const Icon(Icons.folder_outlined, size: 18),
-                          label: Text(f.category ?? 'Category'),
+    final grid = !_feedView;
+    return PopScope(
+      // Back while selecting leaves selection mode.
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) stopSelecting();
+      },
+      child: Scaffold(
+        appBar: selecting && grid
+            ? selectionAppBar()
+            : AppBar(
+                title: TextField(
+                  controller: _text,
+                  textInputAction: TextInputAction.search,
+                  decoration: const InputDecoration(hintText: 'Search name, place, tag…', border: InputBorder.none),
+                  onSubmitted: (v) => _set(_rebuild(q: v.trim())),
+                ),
+                actions: [
+                  if (grid && _list.items.isNotEmpty) selectButton(),
+                  IconButton(
+                    tooltip: _feedView ? 'Grid view' : 'Feed view',
+                    icon: Icon(_feedView ? Icons.grid_view : Icons.view_agenda_outlined),
+                    onPressed: () => setState(() {
+                      _feedView = !_feedView;
+                      selected = null;
+                    }),
+                  ),
+                  if (!f.isEmpty)
+                    IconButton(
+                      tooltip: 'Clear',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _text.clear();
+                        _set(const MediaFilters());
+                      },
+                    ),
+                ],
+              ),
+        body: NotificationListener<ScrollNotification>(
+          onNotification: (n) => loadMoreOnScroll(n, _list.loadMore),
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      FutureBuilder<List<CategorySummary>>(
+                        future: _categories,
+                        builder: (context, snap) => PopupMenuButton<String>(
+                          onSelected: (v) => _set(v.isEmpty ? _rebuild(clearCategory: true) : _rebuild(category: v)),
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(value: '', child: Text('Any category')),
+                            for (final c in snap.data ?? <CategorySummary>[])
+                              PopupMenuItem(value: c.name, child: Text(c.name)),
+                          ],
+                          child: Chip(
+                            avatar: const Icon(Icons.folder_outlined, size: 18),
+                            label: Text(f.category ?? 'Category'),
+                          ),
                         ),
                       ),
-                    ),
-                    ActionChip(
-                      avatar: const Icon(Icons.date_range, size: 18),
-                      label: Text(dateText),
-                      onPressed: _pickDates,
-                    ),
-                    if (f.from != null)
-                      ActionChip(label: const Text('Any date'), onPressed: () => _set(_rebuild(clearRange: true))),
-                    ChoiceChip(
-                      label: const Text('Photos'),
-                      selected: f.type == 'image',
-                      onSelected: (on) => _set(on ? _rebuild(type: 'image') : _rebuild(clearType: true)),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Videos'),
-                      selected: f.type == 'video',
-                      onSelected: (on) => _set(on ? _rebuild(type: 'video') : _rebuild(clearType: true)),
-                    ),
-                    FilterChip(
-                      label: const Text('Favorites'),
-                      selected: f.favorite == true,
-                      onSelected: (on) => _set(
-                        MediaFilters(
-                          q: f.q,
-                          category: f.category,
-                          tags: f.tags,
-                          people: f.people,
-                          characters: f.characters,
-                          from: f.from,
-                          to: f.to,
-                          type: f.type,
-                          favorite: on ? true : null,
+                      ActionChip(
+                        avatar: const Icon(Icons.date_range, size: 18),
+                        label: Text(dateText),
+                        onPressed: _pickDates,
+                      ),
+                      if (f.from != null)
+                        ActionChip(label: const Text('Any date'), onPressed: () => _set(_rebuild(clearRange: true))),
+                      ChoiceChip(
+                        label: const Text('Photos'),
+                        selected: f.type == 'image',
+                        onSelected: (on) => _set(on ? _rebuild(type: 'image') : _rebuild(clearType: true)),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Videos'),
+                        selected: f.type == 'video',
+                        onSelected: (on) => _set(on ? _rebuild(type: 'video') : _rebuild(clearType: true)),
+                      ),
+                      FilterChip(
+                        label: const Text('Favorites'),
+                        selected: f.favorite == true,
+                        onSelected: (on) => _set(
+                          MediaFilters(
+                            q: f.q,
+                            category: f.category,
+                            tags: f.tags,
+                            people: f.people,
+                            characters: f.characters,
+                            from: f.from,
+                            to: f.to,
+                            type: f.type,
+                            favorite: on ? true : null,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            SliverToBoxAdapter(
-              child: FutureBuilder(
-                future: _tags,
-                builder: (context, snap) {
-                  final data = snap.data;
-                  if (data == null) return const SizedBox.shrink();
-                  return SizedBox(
-                    height: 48,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      children: [
-                        for (final t in data.topics.take(60))
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: FilterChip(
-                              label: Text('#${t.name}'),
-                              selected: f.tags.contains(t.name),
-                              onSelected: (on) =>
-                                  _set(_rebuild(tags: on ? [...f.tags, t.name] : (f.tags.toList()..remove(t.name)))),
-                            ),
-                          ),
-                        for (final p in data.people)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: FilterChip(
-                              avatar: const Icon(Icons.person_outline, size: 16),
-                              label: Text(p.name),
-                              selected: f.people.contains(p.name),
-                              onSelected: (on) => _set(
-                                _rebuild(people: on ? [...f.people, p.name] : (f.people.toList()..remove(p.name))),
+              SliverToBoxAdapter(
+                child: FutureBuilder(
+                  future: _tags,
+                  builder: (context, snap) {
+                    final data = snap.data;
+                    if (data == null) return const SizedBox.shrink();
+                    return SizedBox(
+                      height: 48,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        children: [
+                          for (final t in data.topics.take(60))
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: FilterChip(
+                                label: Text('#${t.name}'),
+                                selected: f.tags.contains(t.name),
+                                onSelected: (on) =>
+                                    _set(_rebuild(tags: on ? [...f.tags, t.name] : (f.tags.toList()..remove(t.name)))),
                               ),
                             ),
-                          ),
-                        for (final c in data.characters)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: FilterChip(
-                              avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
-                              label: Text(c.name),
-                              selected: f.characters.contains(c.name),
-                              onSelected: (on) => _set(
-                                _rebuild(
-                                  characters: on ? [...f.characters, c.name] : (f.characters.toList()..remove(c.name)),
+                          for (final p in data.people)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: FilterChip(
+                                avatar: const Icon(Icons.person_outline, size: 16),
+                                label: Text(p.name),
+                                selected: f.people.contains(p.name),
+                                onSelected: (on) => _set(
+                                  _rebuild(people: on ? [...f.people, p.name] : (f.people.toList()..remove(p.name))),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-            if (f.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: Text('Pick a filter or type to search.')),
-              )
-            else ...[
-              if (_feedView)
-                SliverList.builder(
-                  itemCount: _list.items.length,
-                  itemBuilder: (context, i) {
-                    final width = MediaQuery.sizeOf(context).width;
-                    return Center(
-                      child: SizedBox(
-                        width: width > 700 ? 620.0 : width,
-                        child: PostCard(
-                          key: ValueKey(_list.items[i].id),
-                          media: _list.items[i],
-                          onOpen: () => _open(i),
-                          onChanged: (m) => _list.items[i] = m,
-                        ),
+                          for (final c in data.characters)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: FilterChip(
+                                avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
+                                label: Text(c.name),
+                                selected: f.characters.contains(c.name),
+                                onSelected: (on) => _set(
+                                  _rebuild(
+                                    characters: on
+                                        ? [...f.characters, c.name]
+                                        : (f.characters.toList()..remove(c.name)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     );
                   },
-                )
-              else
-                SliverMediaGrid(items: _list.items, onTap: _open),
-              PagedFooter(
-                loading: _list.loading,
-                error: _list.error,
-                onRetry: _list.loadMore,
-                isEmpty: _list.items.isEmpty,
-                emptyText: 'No results.',
+                ),
               ),
+              if (f.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: Text('Pick a filter or type to search.')),
+                )
+              else ...[
+                if (_feedView)
+                  SliverList.builder(
+                    itemCount: _list.items.length,
+                    itemBuilder: (context, i) {
+                      final width = MediaQuery.sizeOf(context).width;
+                      return Center(
+                        child: SizedBox(
+                          width: width > 700 ? 620.0 : width,
+                          child: PostCard(
+                            key: ValueKey(_list.items[i].id),
+                            media: _list.items[i],
+                            onOpen: () => _open(i),
+                            onChanged: (m) => _list.items[i] = m,
+                          ),
+                        ),
+                      );
+                    },
+                  )
+                else
+                  SliverMediaGrid(
+                    items: _list.items,
+                    selected: selected,
+                    onTap: (i) => selecting ? toggleSelected(_list.items[i]) : _open(i),
+                  ),
+                PagedFooter(
+                  loading: _list.loading,
+                  error: _list.error,
+                  onRetry: _list.loadMore,
+                  isEmpty: _list.items.isEmpty,
+                  emptyText: 'No results.',
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

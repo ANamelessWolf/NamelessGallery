@@ -2,6 +2,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nameless_gallery/core/organize.dart';
 
 void main() {
+  test('group edits see only what every file shares', () {
+    expect(
+      commonNames([
+        ['cosplay', 'Night'],
+        ['Cosplay', 'day'],
+      ]),
+      ['cosplay'],
+    );
+    expect(
+      commonNames([
+        ['Ranma'],
+        ['Akane'],
+      ]),
+      isEmpty,
+    );
+    expect(commonNames([['a', 'A', 'b']]), ['a', 'b']);
+    expect(commonValue(['Cosplay', 'Cosplay']), (value: 'Cosplay', mixed: false));
+    expect(commonValue(['Cosplay', 'Anime']), (value: null, mixed: true));
+    // Adding a character to a group with different ones only adds it.
+    expect(
+      buildChanges(
+        beforeTags: commonNames([['cosplay'], ['cosplay']]),
+        afterTags: ['cosplay'],
+        beforeCharacters: commonNames([['Ranma'], ['Akane']]),
+        afterCharacters: ['Ryoga'],
+        beforeCategory: null,
+        beforeSubcategory: null,
+        category: '',
+        subcategory: '',
+      ),
+      {
+        'addCharacters': ['Ryoga'],
+      },
+    );
+  });
+
   group('buildChanges', () {
     Map<String, dynamic>? changes({
       List<String> before = const ['Beach', 'Sunset'],

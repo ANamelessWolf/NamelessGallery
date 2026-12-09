@@ -196,6 +196,13 @@ class ApiClient {
     mediaChanges.value = change;
   }
 
+  /// After a group edit or delete: suggestions and names are read again.
+  void groupEdited() {
+    _suggestions.clear();
+    _names = null;
+    suggestionsVersion.value++;
+  }
+
   static List<String> _front(List<String> added, List<String> list) {
     final keys = added.map((v) => v.toLowerCase()).toSet();
     return [...added, ...list.where((v) => !keys.contains(v.toLowerCase()))];
