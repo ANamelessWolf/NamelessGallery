@@ -247,6 +247,7 @@ class MediaFilters {
     this.to,
     this.type,
     this.favorite,
+    this.untagged = false,
     this.bbox,
   });
 
@@ -263,6 +264,9 @@ class MediaFilters {
   final DateTime? to;
   final String? type;
   final bool? favorite;
+
+  /// Only files without people, characters or tags (the primary tag does not count).
+  final bool untagged;
   final List<double>? bbox;
 
   bool get isEmpty =>
@@ -276,6 +280,7 @@ class MediaFilters {
       to == null &&
       type == null &&
       favorite == null &&
+      !untagged &&
       bbox == null;
 
   String _date(DateTime d) =>
@@ -292,6 +297,7 @@ class MediaFilters {
     if (to != null) 'to': _date(to!),
     if (type != null) 'type': type,
     if (favorite != null) 'favorite': favorite.toString(),
+    if (untagged) 'untagged': 'true',
     if (bbox != null) 'bbox': bbox!.join(','),
   };
 
@@ -306,6 +312,7 @@ class MediaFilters {
     DateTime? to,
     String? type,
     bool? favorite,
+    bool? untagged,
     bool clearSub = false,
   }) => MediaFilters(
     category: category ?? this.category,
@@ -318,6 +325,7 @@ class MediaFilters {
     to: to ?? this.to,
     type: type ?? this.type,
     favorite: favorite ?? this.favorite,
+    untagged: untagged ?? this.untagged,
     bbox: bbox,
   );
 }

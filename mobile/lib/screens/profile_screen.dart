@@ -44,6 +44,9 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia 
   final Set<String> _tags = {};
   String? _person;
   String? _character;
+
+  /// Only files without names, to tag them (shown as posts with quick edit).
+  bool _untagged = false;
   late final PagedController<MediaItem> _list = PagedController(_fetch)..addListener(() => setState(() {}));
 
   MediaFilters get _filters => MediaFilters(
@@ -52,6 +55,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia 
     tags: _tags.toList(),
     people: [?_person],
     characters: [?_character],
+    untagged: _untagged,
   );
 
   Future<PageResult<MediaItem>> _fetch(String? cursor) => _api.media(_filters, cursor: cursor);
@@ -198,45 +202,72 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia 
             ],
           ),
         ),
-        if (p.tags.isNotEmpty || p.people.isNotEmpty || p.characters.isNotEmpty)
-          SizedBox(
-            height: 48,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                for (final t in p.tags)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: FilterChip(
-                      label: Text('#${t.name}'),
-                      selected: _tags.contains(t.name),
-                      onSelected: (on) => _apply(() => on ? _tags.add(t.name) : _tags.remove(t.name)),
-                    ),
+        SizedBox(
+          height: 48,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: FilterChip(
+                  avatar: const Icon(Icons.label_off_outlined, size: 16),
+                  label: const Text('Untagged'),
+                  tooltip: 'No tags, people or characters yet',
+                  selected: _untagged,
+                  onSelected: (on) => _apply(() {
+                    // Untagged files carry no names: name filters cannot apply.
+                    _untagged = on;
+                    if (on) {
+                      _tags.clear();
+                      _person = null;
+                      _character = null;
+                      _feedView = true;
+                    }
+                  }),
+                ),
+              ),
+              for (final t in p.tags)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: FilterChip(
+                    label: Text('#${t.name}'),
+                    selected: _tags.contains(t.name),
+                    onSelected: (on) => _apply(() {
+                      _untagged = false;
+                      on ? _tags.add(t.name) : _tags.remove(t.name);
+                    }),
                   ),
-                for (final person in p.people)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: FilterChip(
-                      avatar: const Icon(Icons.person_outline, size: 16),
-                      label: Text(person.name),
-                      selected: _person == person.name,
-                      onSelected: (on) => _apply(() => _person = on ? person.name : null),
-                    ),
+                ),
+              for (final person in p.people)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: FilterChip(
+                    avatar: const Icon(Icons.person_outline, size: 16),
+                    label: Text(person.name),
+                    selected: _person == person.name,
+                    onSelected: (on) => _apply(() {
+                      _untagged = false;
+                      _person = on ? person.name : null;
+                    }),
                   ),
-                for (final c in p.characters)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: FilterChip(
-                      avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
-                      label: Text(c.name),
-                      selected: _character == c.name,
-                      onSelected: (on) => _apply(() => _character = on ? c.name : null),
-                    ),
+                ),
+              for (final c in p.characters)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: FilterChip(
+                    avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
+                    label: Text(c.name),
+                    selected: _character == c.name,
+                    onSelected: (on) => _apply(() {
+                      _untagged = false;
+                      _character = on ? c.name : null;
+                    }),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
+        ),
         const SizedBox(height: 8),
       ],
     );

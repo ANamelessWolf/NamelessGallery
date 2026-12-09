@@ -37,6 +37,12 @@ void main() {
         {'category': 'Viajes', 'tags': 'a,b', 'from': '2025-01-02', 'favorite': 'true'},
       );
     });
+
+    test('untagged', () {
+      const f = MediaFilters(category: 'Cosplay', untagged: true);
+      expect(f.toQuery(), {'category': 'Cosplay', 'untagged': 'true'});
+      expect(const MediaFilters(untagged: true).isEmpty, isFalse);
+    });
   });
 
   test('media offset time', () {

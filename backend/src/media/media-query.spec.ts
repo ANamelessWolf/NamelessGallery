@@ -1,4 +1,4 @@
-import { buildMediaFilter, mediaQuerySchema, NO_SUBCATEGORY } from './media-query.js';
+import { buildMediaFilter, mediaQuerySchema, NO_SUBCATEGORY, untaggedFilter } from './media-query.js';
 import { parseRange } from './file-streaming.js';
 
 const parse = (q: Record<string, string>) => mediaQuerySchema.parse(q);
@@ -6,6 +6,13 @@ const parse = (q: Record<string, string>) => mediaQuerySchema.parse(q);
 describe('buildMediaFilter', () => {
   it('always excludes missing files', () => {
     expect(buildMediaFilter(parse({}))).toEqual({ missing: false });
+  });
+
+  it('untagged adds the "no names" condition', () => {
+    expect(buildMediaFilter(parse({ category: 'Cosplay', untagged: 'true' }))).toEqual({
+      $and: [{ missing: false }, { category: 'Cosplay' }, untaggedFilter()],
+    });
+    expect(buildMediaFilter(parse({ untagged: 'false' }))).toEqual({ missing: false });
   });
 
   it('combines category, subcategory, tags and people', () => {

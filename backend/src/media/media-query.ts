@@ -41,6 +41,8 @@ export const mediaQuerySchema = z.object({
   to: z.iso.datetime({ offset: true }).or(z.iso.date()).optional(),
   type: z.enum(['image', 'video']).optional(),
   favorite: z.stringbool().optional(),
+  /** true: files without people, characters or tags (the primary tag, its folder, does not count). */
+  untagged: z.stringbool().optional(),
   root: z.string().optional(),
   inbox: z.stringbool().optional(),
   /** Files directly inside this root-relative folder (use with root). */
@@ -64,6 +66,32 @@ export function bboxFilter(b: { west: number; south: number; east: number; north
   };
 }
 
+/** Files with no people, no characters and no tag besides the primary tag (its folder). */
+export function untaggedFilter(): QueryFilter<Media> {
+  const empty = (field: string) => ({ $eq: [{ $size: { $ifNull: [field, []] } }, 0] });
+  return {
+    $expr: {
+      $and: [
+        empty('$people'),
+        empty('$characters'),
+        {
+          $eq: [
+            {
+              $size: {
+                $filter: {
+                  input: { $ifNull: ['$tags', []] },
+                  cond: { $ne: [{ $toLower: '$$this' }, { $toLower: { $ifNull: ['$primaryTag', ''] } }] },
+                },
+              },
+            },
+            0,
+          ],
+        },
+      ],
+    },
+  };
+}
+
 /** Builds the MongoDB filter for a media search. Pure, so it is unit-tested. */
 export function buildMediaFilter(q: Omit<MediaQuery, 'cursor' | 'limit'>): QueryFilter<Media> {
   const and: QueryFilter<Media>[] = [{ missing: false }];
@@ -78,6 +106,7 @@ export function buildMediaFilter(q: Omit<MediaQuery, 'cursor' | 'limit'>): Query
   if (q.type) and.push({ type: q.type });
   if (q.favorite != null) and.push({ favorite: q.favorite });
   if (q.inbox != null) and.push({ inbox: q.inbox });
+  if (q.untagged) and.push(untaggedFilter());
   if (q.folder != null) {
     const folder = q.folder.replace(/^\/+|\/+$/g, '');
     and.push({ path: new RegExp(folder ? `^${escapeRegex(folder)}/[^/]+$` : '^[^/]+$') });
