@@ -219,7 +219,7 @@ export class OperationRunnerService {
     const adopted = await this.thumbs.adopt(oldHash, hash);
     await this.media.updateOne(
       { _id: mediaId },
-      { $set: { thumbsReady: adopted.thumbs, thumbError: null, transcodeReady: adopted.transcode } },
+      { $set: { thumbsReady: adopted.thumbs, thumbError: null } },
     );
     if (!adopted.thumbs) await this.jobs.enqueueThumbs([mediaId]);
   }

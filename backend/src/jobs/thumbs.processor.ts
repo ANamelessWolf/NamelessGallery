@@ -24,7 +24,8 @@ export class ThumbsProcessor extends WorkerHost implements OnModuleInit {
       case JOB_THUMBS:
         return this.processing.generateThumbs(job.data.mediaId, job.data.force);
       case JOB_TRANSCODE:
-        return this.processing.transcode(job.data.mediaId);
+        // Browser copies of HEVC videos are no longer made; drops jobs queued by older versions.
+        return null;
       default:
         return null;
     }

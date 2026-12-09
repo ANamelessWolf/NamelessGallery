@@ -2,15 +2,28 @@
   <div class="overlay" role="dialog" aria-modal="true" [attr.aria-label]="m.name">
     <div class="stage" (click)="close()">
       @if (m.type === 'video') {
-        @if (m.playbackUrl) {
-          <!-- key the element by id so switching items reloads the source -->
+        @if (unplayable() !== m.id) {
+          <!-- key the element by id so switching items reloads the source; always the original file -->
           @for (v of [m.id]; track v) {
-            <video [src]="m.playbackUrl" [poster]="m.thumbs.large" controls autoplay playsinline (click)="$event.stopPropagation()"></video>
+            <video
+              [src]="m.fileUrl"
+              [poster]="m.thumbs.large"
+              controls
+              autoplay
+              playsinline
+              (click)="$event.stopPropagation()"
+              (error)="unplayable.set(m.id)"
+              (loadedmetadata)="checkDecodable($event, m.id)"
+            ></video>
           }
         } @else {
           <div class="pending" (click)="$event.stopPropagation()">
             <img [src]="m.thumbs.large" [alt]="m.name" />
-            <p>Preparing a browser-compatible copy of this video (HEVC)… <a [href]="m.fileUrl" target="_blank" rel="noopener">Open original</a></p>
+            <p>
+              This browser cannot play this video{{ m.needsTranscode ? ' (HEVC)' : '' }}.
+              <a [href]="m.fileUrl" target="_blank" rel="noopener">Open original</a> ·
+              <a [href]="m.fileUrl" [attr.download]="m.name">Download</a>
+            </p>
           </div>
         }
       } @else {

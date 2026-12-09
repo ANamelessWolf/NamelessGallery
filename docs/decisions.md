@@ -27,6 +27,7 @@
 
 - **People and Google contacts:** contacts come from the Android phone (which syncs them with Google), not from the Google People API, so the server needs no Google Cloud project or stored Google token. A person without a contact is just a name.
 - **Characters (anime, cartoons):** a third kind of tag next to topics and people, stored as `lr:hierarchicalSubject` `Characters|Name` plus the name in `dc:subject`. Unlike a person, a character can be the primary tag (folder), e.g. `Drawings/Evangelion/Asuka Langley`.
+- **No video copies:** videos always play from the original, in the web too. Browser-compatible H.264 copies of HEVC videos were dropped: they used disk space and were hard to clean up.
 - **AniList for characters:** the catalog can take names, series and pictures from AniList (no key). Only the typed text leaves the server; pictures are saved in `CHARACTERS_PATH`. The series stays in the catalog, not in the files (`Characters|Name` only).
 - **Contact renamed in Google:** only flagged (`renamed`); the new name is written into the photos only when the user confirms the rename (preview + undo).
 - **Delete moves to a trash folder:** `TRASH_FOLDER` (default `_Trash`) at the top of each root, so every delete can be undone like any other operation. Nothing erases files; the user empties the folder in Explorer.

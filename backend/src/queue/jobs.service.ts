@@ -5,7 +5,6 @@ import {
   JOB_RUN_OPERATION,
   JOB_SCAN,
   JOB_THUMBS,
-  JOB_TRANSCODE,
   LIBRARY_QUEUE,
   OPERATIONS_QUEUE,
   THUMBS_QUEUE,
@@ -54,14 +53,6 @@ export class JobsService {
           priority: options.priority,
         },
       })),
-    );
-  }
-
-  async enqueueTranscode(mediaId: string): Promise<void> {
-    await this.thumbsQueue.add(
-      JOB_TRANSCODE,
-      { mediaId } satisfies ThumbsJobData,
-      { jobId: `transcode-${mediaId}`, attempts: 1, priority: 10 },
     );
   }
 

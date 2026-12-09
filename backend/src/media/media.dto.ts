@@ -78,8 +78,8 @@ export function toMediaDto(doc: MediaLike): MediaDto {
       large: `${base}/thumb?size=1600&v=${v}`,
     },
     fileUrl,
-    playbackUrl:
-      doc.type !== 'video' ? null : !doc.needsTranscode ? fileUrl : doc.transcodeReady ? `${base}/file?variant=h264&v=${v}` : null,
+    // Videos always play from the original (no converted copies are made).
+    playbackUrl: doc.type === 'video' ? fileUrl : null,
     needsTranscode: doc.needsTranscode,
   };
 }

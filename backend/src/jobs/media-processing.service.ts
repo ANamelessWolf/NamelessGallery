@@ -5,7 +5,7 @@ import { Media } from '../database/schemas/media.schema.js';
 import { LibraryService } from '../library/library.service.js';
 import { ThumbsService } from '../thumbs/thumbs.service.js';
 
-/** Thumbnail / transcode work for one media item. Used by the worker and the CLI. */
+/** Thumbnail work for one media item. Used by the worker and the CLI. */
 @Injectable()
 export class MediaProcessingService {
   private readonly logger = new Logger(MediaProcessingService.name);
@@ -38,12 +38,5 @@ export class MediaProcessingService {
       await this.media.updateOne({ _id: doc._id }, { $set: { thumbsReady: false, thumbError: message } });
       return 'failed';
     }
-  }
-
-  async transcode(mediaId: string): Promise<void> {
-    const doc = await this.media.findById(mediaId).lean();
-    if (!doc || doc.type !== 'video' || doc.missing) return;
-    await this.thumbs.transcode({ absPath: this.library.absPath(doc.root, doc.path), hash: doc.hash });
-    await this.media.updateOne({ _id: doc._id, hash: doc.hash }, { $set: { transcodeReady: true } });
   }
 }

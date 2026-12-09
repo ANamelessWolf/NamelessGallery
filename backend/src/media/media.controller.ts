@@ -52,26 +52,11 @@ export class MediaController {
     await sendFile(req, res, path, { contentType: 'image/webp', cacheControl: IMMUTABLE });
   }
 
-  /** Original file (or its H.264 copy with ?variant=h264). Supports Range for video seeking. */
+  /** Original file. Supports Range for video seeking. No converted copies are made. */
   @Get(':id/file')
-  async file(
-    @Param('id') id: string,
-    @Query('variant', { schema: z.enum(['original', 'h264']).optional() }) variant: 'original' | 'h264' | undefined,
-    @Req() req: Request,
-    @Res() res: Response,
-  ) {
+  async file(@Param('id') id: string, @Req() req: Request, @Res() res: Response) {
     const doc = await this.media.findDoc(id);
     if (doc.missing) throw new NotFoundException('File is missing from disk');
-    if (variant === 'h264') {
-      const path = this.thumbs.transcodePath(doc.hash);
-      if (!(await exists(path))) {
-        await this.jobs.enqueueTranscode(id);
-        throw new NotFoundException('Transcoded copy not ready yet');
-      }
-      await sendFile(req, res, path, { contentType: 'video/mp4', cacheControl: IMMUTABLE });
-      return;
-    }
-    if (doc.needsTranscode && !doc.transcodeReady) await this.jobs.enqueueTranscode(id);
     const abs = this.library.absPath(doc.root, doc.path);
     await sendFile(req, res, abs, { contentType: mimeTypeOf(abs), cacheControl: 'private, max-age=3600', downloadName: doc.name });
   }

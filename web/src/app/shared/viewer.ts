@@ -33,7 +33,9 @@ export class Viewer {
     return !!s && s.index < s.items.length - 1;
   });
   readonly showInfo = signal(true);
-  /** Fresh details (duplicates count, transcode state) for the current item. */
+  /** Id of a video this browser cannot decode (e.g. HEVC without system support). */
+  readonly unplayable = signal<string | null>(null);
+  /** Fresh details (duplicates count, Windows path) for the current item. */
   readonly details = signal<Media | null>(null);
   readonly noSub = NO_SUBCATEGORY;
   readonly editing = signal(false);
@@ -53,6 +55,12 @@ export class Viewer {
   }
 
   readonly media = computed(() => this.details() ?? this.current());
+
+  /** Some browsers load an HEVC file but cannot decode its picture: no width. */
+  checkDecodable(event: Event, id: string): void {
+    const video = event.target as HTMLVideoElement;
+    if (video.videoWidth === 0) this.unplayable.set(id);
+  }
   readonly copied = signal(false);
 
   async copy(text: string): Promise<void> {
