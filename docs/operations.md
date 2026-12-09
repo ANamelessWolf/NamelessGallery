@@ -69,11 +69,13 @@ The code is `backend/src/organize/file-naming.ts`.
 
 ```bash
 npm run normalize -- "C:\Users\me\OneDrive\Imágenes\Anime\Full Metal Alchemist"            # preview
-npm run normalize -- "C:\Users\me\OneDrive\Imágenes\Anime\Full Metal Alchemist" --apply    # rename
-npm run normalize -- "Anime/Full Metal Alchemist" --apply                                   # root-relative path, --root Main by default
+npm run normalize:apply -- "C:\Users\me\OneDrive\Imágenes\Anime\Full Metal Alchemist"    # rename
+npm run normalize:apply -- "Anime/Full Metal Alchemist"                                   # root-relative path, --root Main by default
 ```
 
 It runs `node dist/cli.js normalize <folder> [--apply] [--root <name>]` in the worker container. The folder is a Windows path under one of `MEDIA_HOST_PATHS` or a path relative to a root; subfolders are included. Files are renamed in place, oldest first; files that already follow the pattern are skipped, so running it again does nothing. With `--apply` it is a normal `rename` operation: it needs `MEDIA_MODE=rw`, it shows in Organize → History and can be undone there. Only the name changes, so the Windows creation date and the content are kept. Run `npm run scan` first if files were added in Explorer, since only indexed files are renamed.
+
+The `:apply` scripts exist because flags like `--apply` do not survive npm from PowerShell: PowerShell drops the `--` separator, and npm then keeps the flag for itself and ignores it.
 
 ## Files without a capture date
 
@@ -83,7 +85,7 @@ OneDrive keeps its own "Date taken" for these photos in the cloud. Explorer show
 
 ```bash
 npm run onedrive-dates -- "C:\Users\me\OneDrive\Imágenes\Anime"            # preview
-npm run onedrive-dates -- "C:\Users\me\OneDrive\Imágenes\Anime" --apply    # write the dates
+npm run onedrive-dates:apply -- "C:\Users\me\OneDrive\Imágenes\Anime"    # write the dates
 ```
 
 Windows only. `scripts/onedrive-dates.ps1` reads the date Windows reports for each photo of the folder and its subfolders (read-only; files outside OneDrive without a date give none). The worker's `set-dates` command then writes it only into files whose date comes from the modification time; files with a date of their own are skipped. With `--apply` it is one undoable operation. Run it before `npm run normalize` so the names get the real date.

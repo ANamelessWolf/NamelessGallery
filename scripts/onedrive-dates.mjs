@@ -4,7 +4,8 @@
 // whose date in NamelessGallery comes from their modification time. Files with
 // a date of their own are left alone.
 //
-//   npm run onedrive-dates -- "C:\Users\me\OneDrive\Imágenes\Anime" [--apply]
+//   npm run onedrive-dates -- "C:\Users\me\OneDrive\Imágenes\Anime"         (preview)
+//   npm run onedrive-dates:apply -- "C:\Users\me\OneDrive\Imágenes\Anime"   (write)
 //
 // Windows only: onedrive-dates.ps1 reads the dates (read-only), then the
 // worker's `set-dates` command previews them or, with --apply, writes them as
@@ -19,7 +20,7 @@ const args = process.argv.slice(2);
 const apply = args.includes('--apply');
 const folder = args.find((a) => !a.startsWith('--'));
 if (!folder || process.platform !== 'win32') {
-  console.error('Usage (Windows): npm run onedrive-dates -- "<folder>" [--apply]');
+  console.error('Usage (Windows): npm run onedrive-dates[:apply] -- "<folder>"');
   process.exit(2);
 }
 

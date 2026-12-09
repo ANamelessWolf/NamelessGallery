@@ -9,7 +9,9 @@
     "scan": "docker compose exec -T worker node dist/cli.js sync",
     "scan:full": "docker compose exec -T worker node dist/cli.js sync --force",
     "normalize": "docker compose exec -T worker node dist/cli.js normalize",
+    "normalize:apply": "docker compose exec -T worker node dist/cli.js normalize --apply",
     "onedrive-dates": "node scripts/onedrive-dates.mjs",
+    "onedrive-dates:apply": "node scripts/onedrive-dates.mjs --apply",
     "mobile:apk": "cd mobile && flutter pub get && flutter build apk --release",
     "clean:build": "docker compose --profile app down --remove-orphans && docker compose --profile app build --no-cache --pull && docker compose --profile app up -d --force-recreate"
   }
