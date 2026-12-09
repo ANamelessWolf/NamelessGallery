@@ -6,6 +6,7 @@
 //
 //   npm run onedrive-dates -- "C:\Users\me\OneDrive\Imágenes\Anime"         (preview)
 //   npm run onedrive-dates:apply -- "C:\Users\me\OneDrive\Imágenes\Anime"   (write)
+//   npm run onedrive-dates -- "C:\...\a.jpg" "C:\...\b.jpg"                     (single files)
 //
 // Windows only: onedrive-dates.ps1 reads the dates (read-only), then the
 // worker's `set-dates` command previews them or, with --apply, writes them as
@@ -18,23 +19,28 @@ import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
-const folder = args.find((a) => !a.startsWith('--'));
-if (!folder || process.platform !== 'win32') {
-  console.error('Usage (Windows): npm run onedrive-dates[:apply] -- "<folder>"');
+// Folders (with their subfolders) and/or single files.
+const targets = args.filter((a) => !a.startsWith('--'));
+if (!targets.length || process.platform !== 'win32') {
+  console.error('Usage (Windows): npm run onedrive-dates[:apply] -- "<folder or file>" ["<folder or file>" ...]');
   process.exit(2);
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
 const temp = mkdtempSync(join(tmpdir(), 'ng-dates-'));
-const out = join(temp, 'dates.json');
 try {
-  const read = spawnSync(
-    'powershell.exe',
-    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(here, 'onedrive-dates.ps1'), '-Folder', folder, '-Out', out],
-    { stdio: ['ignore', 'inherit', 'inherit'] },
-  );
-  if (read.status !== 0) process.exit(read.status ?? 1);
-  const dates = readFileSync(out, 'utf8');
+  const all = [];
+  for (const [i, target] of targets.entries()) {
+    const out = join(temp, `dates-${i}.json`);
+    const read = spawnSync(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(here, 'onedrive-dates.ps1'), '-Folder', target, '-Out', out],
+      { stdio: ['ignore', 'inherit', 'inherit'] },
+    );
+    if (read.status !== 0) process.exit(read.status ?? 1);
+    all.push(...JSON.parse(readFileSync(out, 'utf8')));
+  }
+  const dates = JSON.stringify(all);
   const write = spawnSync(
     'docker',
     ['compose', 'exec', '-T', 'worker', 'node', 'dist/cli.js', 'set-dates', '--from', 'OneDrive', ...(apply ? ['--apply'] : [])],

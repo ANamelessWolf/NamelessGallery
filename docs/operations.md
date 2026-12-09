@@ -86,7 +86,10 @@ OneDrive keeps its own "Date taken" for these photos in the cloud. Explorer show
 ```bash
 npm run onedrive-dates -- "C:\Users\me\OneDrive\Imágenes\Anime"            # preview
 npm run onedrive-dates:apply -- "C:\Users\me\OneDrive\Imágenes\Anime"    # write the dates
+npm run onedrive-dates -- "C:\...\a.jpg" "C:\...\b.jpg"                     # single files (folders and files can be mixed)
 ```
+
+OneDrive recomputes its date when a file is uploaded again, so a file that lost its date before this fix may also show a wrong one in OneDrive (often the moment of the edit). Check the preview before applying, and prefer single files over whole folders: on a folder every file whose date comes from the modification time gets written, and OneDrive uploads each one again.
 
 Windows only. `scripts/onedrive-dates.ps1` reads the date Windows reports for each photo of the folder and its subfolders (read-only; files outside OneDrive without a date give none). The worker's `set-dates` command then writes it only into files whose date comes from the modification time; files with a date of their own are skipped. With `--apply` it is one undoable operation. Run it before `npm run normalize` so the names get the real date.
 
