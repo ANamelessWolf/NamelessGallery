@@ -44,6 +44,7 @@ class MediaItem {
     required this.fileUrl,
     required this.playbackUrl,
     this.windowsPath,
+    this.duplicate = false,
   });
 
   factory MediaItem.fromJson(Map<String, dynamic> j) {
@@ -77,6 +78,7 @@ class MediaItem {
       fileUrl: j['fileUrl'] as String,
       playbackUrl: j['playbackUrl'] as String?,
       windowsPath: j['windowsPath'] as String?,
+      duplicate: j['duplicate'] as bool? ?? false,
     );
   }
 
@@ -112,6 +114,9 @@ class MediaItem {
 
   /// Full path on the PC; only in the details endpoint (`GET /media/:id`).
   final String? windowsPath;
+
+  /// A copy of another file with the same content (the original is not marked).
+  final bool duplicate;
 
   bool get isVideo => type == 'video';
   double get aspectRatio => (width != null && height != null && height! > 0) ? width! / height! : 1;
@@ -263,6 +268,7 @@ class MediaFilters {
     this.type,
     this.favorite,
     this.untagged = false,
+    this.duplicates = false,
     this.anyTag = false,
     this.bbox,
   });
@@ -284,6 +290,9 @@ class MediaFilters {
   /// Only files without people, characters or tags (the primary tag does not count).
   final bool untagged;
 
+  /// Only copies of another file (same content); originals are left out.
+  final bool duplicates;
+
   /// Files with any of [tags] (OR) instead of all of them (AND).
   final bool anyTag;
   final List<double>? bbox;
@@ -300,6 +309,7 @@ class MediaFilters {
       type == null &&
       favorite == null &&
       !untagged &&
+      !duplicates &&
       bbox == null;
 
   String _date(DateTime d) =>
@@ -318,6 +328,7 @@ class MediaFilters {
     if (type != null) 'type': type,
     if (favorite != null) 'favorite': favorite.toString(),
     if (untagged) 'untagged': 'true',
+    if (duplicates) 'duplicates': 'true',
     if (bbox != null) 'bbox': bbox!.join(','),
   };
 
@@ -346,6 +357,7 @@ class MediaFilters {
     type: type ?? this.type,
     favorite: favorite ?? this.favorite,
     untagged: untagged ?? this.untagged,
+    duplicates: duplicates,
     anyTag: anyTag,
     bbox: bbox,
   );

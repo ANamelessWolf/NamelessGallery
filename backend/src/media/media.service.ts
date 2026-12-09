@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model, type QueryFilter } from 'mongoose';
+import { isValidObjectId, Model, Types, type QueryFilter } from 'mongoose';
+import { copyIds, type CopyCandidate } from './duplicates.js';
 import { decodeCursor, encodeCursor } from '../common/cursor.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { Tag } from '../database/schemas/tag.schema.js';
@@ -20,7 +21,9 @@ export class MediaService {
   /** `extra` adds conditions that are not query parameters (feed periods). */
   async search(query: MediaQuery, extra?: QueryFilter<Media>): Promise<Page<MediaDto>> {
     const base = buildMediaFilter(query);
-    const filter = extra ? { $and: [base, extra] } : base;
+    const conditions = [base, ...(extra ? [extra] : [])];
+    if (query.duplicates) conditions.push({ _id: { $in: [...(await this.allCopies())].map((id) => new Types.ObjectId(id)) } });
+    const filter = conditions.length > 1 ? { $and: conditions } : base;
     const cursor = decodeCursor<DateCursor>(query.cursor);
     const finalFilter = cursor ? { $and: [filter, afterDateCursor(cursor)] } : filter;
     const docs = await this.media
@@ -31,8 +34,9 @@ export class MediaService {
     const hasMore = docs.length > query.limit;
     const items = docs.slice(0, query.limit);
     const last = items.at(-1);
+    const copies = await this.copiesAmong(items.map((d) => d.hash));
     return {
-      items: items.map(toMediaDto),
+      items: items.map((d) => ({ ...toMediaDto(d), duplicate: copies.has(String(d._id)) })),
       nextCursor:
         hasMore && last
           ? encodeCursor({ t: last.takenAt ? new Date(last.takenAt).toISOString() : null, id: String(last._id) } satisfies DateCursor)
@@ -50,7 +54,36 @@ export class MediaService {
   async get(id: string): Promise<MediaDto & { duplicates: number; windowsPath: string | null }> {
     const doc = await this.findDoc(id);
     const duplicates = (await this.media.countDocuments({ hash: doc.hash, missing: false })) - 1;
-    return { ...toMediaDto(doc), duplicates, windowsPath: hostPath(this.config.hostPaths[doc.root], doc.path) };
+    const duplicate = duplicates > 0 && (await this.copiesAmong([doc.hash])).has(id);
+    return {
+      ...toMediaDto(doc),
+      duplicate,
+      duplicates,
+      windowsPath: hostPath(this.config.hostPaths[doc.root], doc.path),
+    };
+  }
+
+  /** Which files with these hashes are copies (their originals may be anywhere in the library). */
+  private async copiesAmong(hashes: string[]): Promise<Set<string>> {
+    if (hashes.length === 0) return new Set();
+    return copyIds(await this.candidates({ hash: { $in: [...new Set(hashes)] } }));
+  }
+
+  /** Every copy in the library: files whose content another file already has. */
+  private async allCopies(): Promise<Set<string>> {
+    const groups = await this.media.aggregate<{ _id: string }>([
+      { $match: { missing: false } },
+      { $group: { _id: '$hash', n: { $sum: 1 } } },
+      { $match: { n: { $gt: 1 } } },
+    ]);
+    return this.copiesAmong(groups.map((g) => g._id));
+  }
+
+  private async candidates(filter: QueryFilter<Media>): Promise<CopyCandidate[]> {
+    const docs = await this.media
+      .find({ ...filter, missing: false }, { hash: 1, name: 1, path: 1, mtimeMs: 1 })
+      .lean();
+    return docs.map((d) => ({ id: String(d._id), hash: d.hash, name: d.name, path: d.path, mtimeMs: d.mtimeMs }));
   }
 
   /** All topic tags, people and characters with usage counts. */

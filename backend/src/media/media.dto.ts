@@ -37,6 +37,8 @@ export interface MediaDto {
   /** Best playable URL for videos (H.264 copy when the original is HEVC), null while transcoding. */
   playbackUrl: string | null;
   needsTranscode: boolean;
+  /** A copy of another file (same content). Set by lists and the details endpoint. */
+  duplicate?: boolean;
 }
 
 export function toMediaDto(doc: MediaLike): MediaDto {

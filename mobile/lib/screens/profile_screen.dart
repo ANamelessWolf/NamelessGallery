@@ -56,6 +56,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
   bool shouldRemove(MediaChange change) {
     final m = change.after;
     if ((m.category ?? '').toLowerCase() != widget.name.toLowerCase()) return true;
+    if (_duplicates && !m.duplicate) return true;
     return _sub != null && (m.subcategory ?? '').toLowerCase() != _sub!.toLowerCase();
   }
 
@@ -74,6 +75,9 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
 
   /// Only files without names, to tag them (shown as posts with quick edit).
   bool _untagged = false;
+
+  /// Only copies of another file, shown in the grid to select and delete them.
+  bool _duplicates = false;
   late final PagedController<MediaItem> _list = PagedController(_fetch)..addListener(() => setState(() {}));
 
   MediaFilters get _filters => MediaFilters(
@@ -85,6 +89,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
     people: [?_person],
     characters: [?_character],
     untagged: _untagged,
+    duplicates: _duplicates,
   );
 
   Future<PageResult<MediaItem>> _fetch(String? cursor) => _api.media(_filters, cursor: cursor);
@@ -298,6 +303,19 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
                   _character = null;
                   _feedView = true;
                 }
+              }),
+            ),
+          ),
+          chip(
+            FilterChip(
+              avatar: const Icon(Icons.content_copy, size: 16),
+              label: const Text('Duplicates'),
+              tooltip: 'Copies of another file with the same content',
+              selected: _duplicates,
+              onSelected: (on) => _apply(() {
+                _duplicates = on;
+                // The grid, to select the copies and delete them.
+                if (on) _feedView = false;
               }),
             ),
           ),

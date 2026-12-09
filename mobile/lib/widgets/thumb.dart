@@ -62,6 +62,24 @@ class MediaThumb extends StatelessWidget {
             left: 4,
             child: Icon(Icons.star, color: Colors.amber, size: 16, shadows: [Shadow(blurRadius: 4)]),
           ),
+        // A copy of another file: the original carries no mark.
+        if (showBadges && media.duplicate)
+          Positioned(
+            left: 4,
+            bottom: 4,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              decoration: BoxDecoration(color: scheme.error, borderRadius: BorderRadius.circular(6)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.content_copy, size: 11, color: scheme.onError),
+                  const SizedBox(width: 3),
+                  Text('Copy', style: TextStyle(fontSize: 10, color: scheme.onError, fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ),
+          ),
       ],
     );
   }

@@ -45,6 +45,8 @@ export const mediaQuerySchema = z.object({
   favorite: z.stringbool().optional(),
   /** true: files without people, characters or tags (the primary tag, its folder, does not count). */
   untagged: z.stringbool().optional(),
+  /** true: only copies of another file (same content; the original is left out, see duplicates.ts). */
+  duplicates: z.stringbool().optional(),
   root: z.string().optional(),
   inbox: z.stringbool().optional(),
   /** Files directly inside this root-relative folder (use with root). */

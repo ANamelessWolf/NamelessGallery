@@ -48,6 +48,11 @@ void main() {
       expect(f.toQuery(), {'category': 'Cosplay', 'untagged': 'true'});
       expect(const MediaFilters(untagged: true).isEmpty, isFalse);
     });
+
+    test('duplicates', () {
+      expect(const MediaFilters(sub: 'Ranma', duplicates: true).toQuery(), {'sub': 'Ranma', 'duplicates': 'true'});
+      expect(const MediaFilters(duplicates: true).isEmpty, isFalse);
+    });
   });
 
   test('media offset time', () {
@@ -66,6 +71,7 @@ void main() {
       'fileUrl': 'f',
     });
     expect(m.localTakenAt!.hour, 14);
+    expect(m.duplicate, isFalse);
   });
 
   test('grid columns per width', () {
