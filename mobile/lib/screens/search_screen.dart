@@ -7,6 +7,7 @@ import '../core/api_client.dart';
 import '../core/models.dart';
 import '../core/paged_controller.dart';
 import '../widgets/media_grid.dart';
+import '../widgets/post_card.dart';
 import 'viewer_screen.dart';
 
 /// Combinable search: text, category, tags, people, characters, dates, type.
@@ -26,6 +27,9 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
+  /// Grid or feed (posts with quick classification); remembered for the session.
+  static bool _feedView = false;
+
   late final ApiClient _api = context.read<ApiClient>();
   final _text = TextEditingController();
   late MediaFilters _filters = MediaFilters(
@@ -129,6 +133,11 @@ class _SearchScreenState extends State<SearchScreen> {
           onSubmitted: (v) => _set(_rebuild(q: v.trim())),
         ),
         actions: [
+          IconButton(
+            tooltip: _feedView ? 'Grid view' : 'Feed view',
+            icon: Icon(_feedView ? Icons.grid_view : Icons.view_agenda_outlined),
+            onPressed: () => setState(() => _feedView = !_feedView),
+          ),
           if (!f.isEmpty)
             IconButton(
               tooltip: 'Clear',
@@ -264,7 +273,26 @@ class _SearchScreenState extends State<SearchScreen> {
                 child: Center(child: Text('Pick a filter or type to search.')),
               )
             else ...[
-              SliverMediaGrid(items: _list.items, onTap: _open),
+              if (_feedView)
+                SliverList.builder(
+                  itemCount: _list.items.length,
+                  itemBuilder: (context, i) {
+                    final width = MediaQuery.sizeOf(context).width;
+                    return Center(
+                      child: SizedBox(
+                        width: width > 700 ? 620.0 : width,
+                        child: PostCard(
+                          key: ValueKey(_list.items[i].id),
+                          media: _list.items[i],
+                          onOpen: () => _open(i),
+                          onChanged: (m) => _list.items[i] = m,
+                        ),
+                      ),
+                    );
+                  },
+                )
+              else
+                SliverMediaGrid(items: _list.items, onTap: _open),
               PagedFooter(
                 loading: _list.loading,
                 error: _list.error,
