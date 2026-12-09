@@ -47,14 +47,65 @@ Future<OperationState?> previewAndApply(
       if (id == null) throw ApiException('Nothing to do');
       return api.waitForOperation(id);
     });
-    if (!op.ok) {
-      messenger.showSnackBar(SnackBar(content: Text('Finished with status "${op.status}"${op.error == null ? '' : ': ${op.error}'}')));
+    if (!op.ok && context.mounted) {
+      if (op.failures.isEmpty) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Finished with status "${op.status}"${op.error == null ? '' : ': ${op.error}'}')),
+        );
+      } else {
+        await showFailures(context, op);
+      }
     }
     return op;
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text('$e')));
     return null;
   }
+}
+
+/// Lists the files an operation could not change, with the reason for each.
+/// The other files were changed (each file is applied on its own).
+Future<void> showFailures(BuildContext context, OperationState op) {
+  final n = op.failures.length;
+  final done = op.steps - n;
+  return showDialog<void>(
+    context: context,
+    builder: (context) {
+      final theme = Theme.of(context);
+      return AlertDialog(
+        title: Text(done > 0 ? '$n of ${op.steps} files could not be changed' : 'No file could be changed'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              if (done > 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text('The other $done ${done == 1 ? 'file was' : 'files were'} changed.'),
+                ),
+              for (final f in op.failures)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(f.name, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold)),
+                      Text(
+                        // ExifTool appends the container path: noise on a phone.
+                        f.error.replaceFirst(RegExp(r' - /media/.*$'), ''),
+                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+      );
+    },
+  );
 }
 
 Future<T> _withProgress<T>(BuildContext context, String label, Future<T> Function() task) async {

@@ -177,7 +177,8 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
       context,
       request: (dryRun) => api.bulkEdit([for (final m in _items) m.id], changes, dryRun: dryRun),
     );
-    if (op != null && mounted) Navigator.of(context).pop(true);
+    // Closes with the result when some files changed; when none did, stays to fix and retry.
+    if (op != null && op.changedSome && mounted) Navigator.of(context).pop(op);
   }
 
   @override

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
 import '../core/models.dart';
+import '../core/organize.dart';
 import '../core/paged_controller.dart';
 import '../screens/edit_details_screen.dart';
 import 'plan_flow.dart';
@@ -112,13 +113,23 @@ mixin GroupSelection<T extends StatefulWidget> on State<T> {
 
   Future<void> _edit(List<MediaItem> picked) async {
     final api = context.read<ApiClient>();
-    final ran = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => EditDetailsScreen.group(items: picked)));
-    if (ran != true || !mounted) return;
+    final op = await Navigator.of(context).push<OperationState>(
+      MaterialPageRoute(fullscreenDialog: true, builder: (_) => EditDetailsScreen.group(items: picked)),
+    );
+    if (op == null || !mounted) return;
     api.groupEdited();
-    stopSelecting();
+    _keepFailed(op);
     groupEdited();
+  }
+
+  /// After a group action: only the files that failed stay selected, to fix them and retry.
+  void _keepFailed(OperationState op) {
+    final failed = op.failedIds;
+    if (failed.isEmpty) {
+      stopSelecting();
+    } else {
+      setState(() => selected = failed);
+    }
   }
 
   Future<void> _delete(List<MediaItem> picked) async {
@@ -134,10 +145,12 @@ mixin GroupSelection<T extends StatefulWidget> on State<T> {
           'You can undo it in the web app (Organize → History).',
       request: (dryRun) => api.deleteMedia([for (final m in picked) m.id], dryRun: dryRun),
     );
-    if (op == null || !op.ok || !mounted) return;
-    final ids = {for (final m in picked) m.id};
+    if (op == null || !op.changedSome || !mounted) return;
+    // Files that failed stay in the list, selected.
+    final failed = op.failedIds;
+    final ids = {for (final m in picked) m.id}.difference(failed);
     setState(() => selectableItems.removeWhere((m) => ids.contains(m.id)));
     api.groupEdited();
-    stopSelecting();
+    _keepFailed(op);
   }
 }

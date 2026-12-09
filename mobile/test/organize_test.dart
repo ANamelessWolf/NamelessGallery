@@ -38,6 +38,23 @@ void main() {
     );
   });
 
+  test('a partial operation lists the files that failed', () {
+    final op = OperationState.fromJson({
+      'status': 'partial',
+      'steps': [
+        {'mediaId': 'a', 'name': 'a.jpg', 'status': 'done'},
+        {'mediaId': 'b', 'name': 'b.png', 'status': 'failed', 'error': 'Not a valid PNG - /media/Main/b.png'},
+        {'mediaId': 'c', 'name': 'c.jpg', 'status': 'done'},
+      ],
+    });
+    expect(op.ok, isFalse);
+    expect(op.changedSome, isTrue);
+    expect(op.steps, 3);
+    expect(op.failedIds, {'b'});
+    expect(op.failures.single.name, 'b.png');
+    expect(OperationState.fromJson({'status': 'failed', 'steps': []}).changedSome, isFalse);
+  });
+
   group('buildChanges', () {
     Map<String, dynamic>? changes({
       List<String> before = const ['Beach', 'Sunset'],

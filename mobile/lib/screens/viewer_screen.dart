@@ -11,6 +11,7 @@ import '../core/api_client.dart';
 import '../core/edge_color.dart';
 import '../core/format.dart';
 import '../core/models.dart';
+import '../core/organize.dart';
 import '../core/quick_classify.dart';
 import '../core/session.dart';
 import '../widgets/thumb.dart';
@@ -105,8 +106,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
   Future<void> _editDetails(MediaItem m) async {
     final ran = await Navigator.of(
       context,
-    ).push<bool>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => EditDetailsScreen(media: m)));
-    if (ran == true) await _reload(m);
+    ).push<OperationState>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => EditDetailsScreen(media: m)));
+    if (ran != null) await _reload(m);
   }
 
   Future<void> _editPhoto(MediaItem m) async {

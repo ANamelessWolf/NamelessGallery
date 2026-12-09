@@ -150,8 +150,11 @@ class PlanResult {
   final Plan plan;
 }
 
+/// A file of an operation that could not be changed, and why.
+typedef StepFailure = ({String mediaId, String name, String error});
+
 class OperationState {
-  OperationState({required this.status, required this.error, required this.created});
+  OperationState({required this.status, required this.error, required this.created, this.failures = const [], this.steps = 0});
   factory OperationState.fromJson(Map<String, dynamic> j) {
     final steps = (j['steps'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
     final errors = steps.map((s) => s['error']).whereType<String>();
@@ -160,10 +163,32 @@ class OperationState {
       status: j['status'] as String,
       error: (j['error'] as String?) ?? (errors.isEmpty ? null : errors.first),
       created: created.isEmpty ? null : created.first['path'] as String?,
+      steps: steps.length,
+      failures: [
+        for (final s in steps)
+          if (s['status'] == 'failed')
+            (
+              mediaId: s['mediaId'] as String? ?? '',
+              name: s['name'] as String? ?? '',
+              error: s['error'] as String? ?? 'Failed',
+            ),
+      ],
     );
   }
   final String status;
   final String? error;
+
+  /// Files that failed; the other files of the operation were changed.
+  final List<StepFailure> failures;
+
+  /// Files in the operation.
+  final int steps;
+
+  /// Ids of the files that failed.
+  Set<String> get failedIds => {for (final f in failures) f.mediaId};
+
+  /// Some files changed (done or partial): lists must be refreshed.
+  bool get changedSome => status == 'done' || status == 'partial';
 
   /// Editor: path of the new copy.
   final String? created;
