@@ -5,6 +5,7 @@ import { Model } from 'mongoose';
 import { Contact } from '../database/schemas/contact.schema.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { Tag } from '../database/schemas/tag.schema.js';
+import { isTagUsed } from '../common/tag-usage.js';
 import {
   autoLinks,
   toContactDtos,
@@ -82,8 +83,9 @@ export class PeopleService {
   async create(name: string, contactId?: string | null): Promise<PersonDto> {
     const key = name.toLowerCase();
     const existing = await this.tags.findOne({ key }).lean();
-    if (existing && existing.kind !== 'person') {
-      throw new ConflictException(`"${existing.name}" is a topic tag; turn it into a person in Organize → Tags`);
+    // An unused topic or character record becomes the person.
+    if (existing && existing.kind !== 'person' && (await isTagUsed(this.media, existing.kind, key))) {
+      throw new ConflictException(`"${existing.name}" is a ${existing.kind}; change its kind in Organize → Tags`);
     }
     if (contactId) await this.assertContactFree(contactId, key);
     await this.tags.updateOne(

@@ -9,6 +9,7 @@ import { InjectConfig } from '../config/config.module.js';
 import type { AppConfig } from '../config/env.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { Tag, type AnilistInfo } from '../database/schemas/tag.schema.js';
+import { isTagUsed } from '../common/tag-usage.js';
 import {
   ANILIST_URL,
   BY_ID_QUERY,
@@ -119,14 +120,16 @@ export class CharactersService {
     if (!name) throw new NotFoundException('A name or an AniList id is required');
     const key = name.toLowerCase();
     const existing = await this.tags.findOne({ key }).lean();
-    if (existing && existing.kind !== 'character') {
+    const takeOver = existing != null && existing.kind !== 'character';
+    if (takeOver && (await isTagUsed(this.media, existing.kind, key))) {
       throw new ConflictException(`"${existing.name}" is a ${existing.kind}; change its kind in Organize → Tags`);
     }
     await this.tags.updateOne(
       { key },
       {
         $setOnInsert: { key, name },
-        $set: { kind: 'character', ...(anilist ? { anilist } : {}) },
+        // An unused topic or person record becomes the character.
+        $set: { kind: 'character', ...(takeOver ? { contactId: null } : {}), ...(anilist ? { anilist } : {}) },
       },
       { upsert: true },
     );
