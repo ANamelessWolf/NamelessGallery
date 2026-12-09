@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { tagNameSchema } from '../organize/edit-state.js';
 import { PeopleService } from './people.service.js';
 
-const contactIdSchema = z.string().trim().min(1).max(200);
+// Android lookup keys of contacts merged from several accounts can be long.
+const contactIdSchema = z.string().trim().min(1).max(2000);
 
 const syncSchema = z.object({
   contacts: z.array(z.object({ id: contactIdSchema, name: z.string().trim().min(1).max(200) })).max(20000),
