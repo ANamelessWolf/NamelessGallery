@@ -101,20 +101,20 @@ class _ViewerScreenState extends State<ViewerScreen> {
   }
 
   Future<void> _editDetails(MediaItem m) async {
-    final ran = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(fullscreenDialog: true, builder: (_) => EditDetailsScreen(media: m)),
-    );
+    final ran = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => EditDetailsScreen(media: m)));
     if (ran == true) await _reload(m);
   }
 
   Future<void> _editPhoto(MediaItem m) async {
-    final created = await Navigator.of(context).push<String>(
-      MaterialPageRoute(fullscreenDialog: true, builder: (_) => PhotoEditorScreen(media: m)),
-    );
+    final created = await Navigator.of(
+      context,
+    ).push<String>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => PhotoEditorScreen(media: m)));
     if (created != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(created.isEmpty ? 'Copy saved' : 'Saved as $created')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(created.isEmpty ? 'Copy saved' : 'Saved as $created')));
     }
   }
 
@@ -125,7 +125,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
       title: 'Delete ${m.isVideo ? 'video' : 'photo'}?',
       applyLabel: 'Delete',
       destructive: true,
-      note: 'It is moved to the trash folder of the library, not erased. '
+      note:
+          'It is moved to the trash folder of the library, not erased. '
           'You can undo it in the web app (Organize → History).',
       request: (dryRun) => api.deleteMedia([m.id], dryRun: dryRun),
     );
@@ -172,7 +173,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
               foregroundColor: Colors.white,
               title: Text(m.category ?? 'Not sorted', overflow: TextOverflow.ellipsis),
               actions: [
-                IconButton(tooltip: 'Edit details', icon: const Icon(Icons.edit_outlined), onPressed: () => _editDetails(m)),
+                IconButton(
+                  tooltip: 'Edit details',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => _editDetails(m),
+                ),
                 if (!m.isVideo && m.width != null && m.height != null)
                   IconButton(tooltip: 'Crop / resize', icon: const Icon(Icons.crop), onPressed: () => _editPhoto(m)),
                 IconButton(tooltip: 'Details', icon: const Icon(Icons.info_outline), onPressed: () => _showInfo(m)),
@@ -213,9 +218,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
 /// Formats Flutter decodes everywhere; others (HEIC, DNG…) stay on the 1600 px preview.
 const _decodableOriginals = {'jpg', 'jpeg', 'jpe', 'png', 'webp', 'gif', 'bmp'};
 
-/// Zoomable photo: pinch, double tap to zoom in / out, pan while zoomed.
-/// Past 1.5x the original file replaces the 1600 px preview (when Flutter
-/// can decode it), so details stay sharp.
+/// Zoomable photo. It opens filling the screen, centered (cropping what does
+/// not fit); double tap switches between that and the whole photo fitted to
+/// the screen. Pinch zooms further, and past 1.5x the original file replaces
+/// the 1600 px preview (when Flutter can decode it), so details stay sharp.
 class _PhotoPage extends StatefulWidget {
   const _PhotoPage({super.key, required this.media, required this.onZoomChanged});
   final MediaItem media;
@@ -226,17 +232,25 @@ class _PhotoPage extends StatefulWidget {
 }
 
 class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMixin {
+  /// Double tap on a photo with the screen's shape (fill = fit) zooms in this much.
   static const _doubleTapScale = 3.0;
 
   final _transform = TransformationController();
-  late final AnimationController _animation = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 220),
-  )..addListener(() => _transform.value = _tween?.evaluate(CurvedAnimation(parent: _animation, curve: Curves.easeOut)) ?? _transform.value);
+  late final AnimationController _animation =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 220))..addListener(
+        () => _transform.value =
+            _tween?.evaluate(CurvedAnimation(parent: _animation, curve: Curves.easeOut)) ?? _transform.value,
+      );
   Matrix4Tween? _tween;
   Offset _doubleTapAt = Offset.zero;
   bool _zoomed = false;
   bool _original = false;
+
+  /// Viewport the fill transform was computed for.
+  Size? _viewport;
+
+  /// Scale that makes the fitted photo cover the viewport (1 = same shape).
+  double _fillScale = 1;
 
   bool get _canLoadOriginal {
     final name = widget.media.name.toLowerCase();
@@ -257,20 +271,44 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
     super.dispose();
   }
 
+  /// Centered "cover": scales the fitted photo until it fills the viewport.
+  Matrix4 _fillMatrix(Size v) {
+    final ar = widget.media.aspectRatio;
+    final viewAr = v.width / v.height;
+    _fillScale = viewAr > ar ? viewAr / ar : ar / viewAr;
+    final s = _fillScale;
+    return Matrix4.identity()
+      ..translateByDouble((1 - s) * v.width / 2, (1 - s) * v.height / 2, 0, 1)
+      ..scaleByDouble(s, s, 1, 1);
+  }
+
   void _onTransform() {
     final scale = _transform.value.getMaxScaleOnAxis();
-    final zoomed = scale > 1.01;
+    // Fill and fit both let one finger change page; only a closer zoom pans.
+    final zoomed = scale > _fillScale + 0.01;
     if (zoomed != _zoomed) {
       _zoomed = zoomed;
       widget.onZoomChanged(zoomed);
     }
-    if (!_original && scale > 1.5 && _canLoadOriginal) setState(() => _original = true);
+    if (!_original && scale > 1.5 && _canLoadOriginal) {
+      _original = true;
+      // The fill transform is applied during layout, where setState is not allowed.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    }
   }
 
   void _onDoubleTap() {
+    final v = _viewport;
+    if (v == null) return;
+    final scale = _transform.value.getMaxScaleOnAxis();
+    final atFit = (scale - 1).abs() < 0.01;
     final Matrix4 end;
-    if (_zoomed) {
+    if (!atFit) {
       end = Matrix4.identity();
+    } else if (_fillScale > 1.05) {
+      end = _fillMatrix(v);
     } else {
       final p = _doubleTapAt;
       end = Matrix4.identity()
@@ -289,37 +327,48 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
     return GestureDetector(
       onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
       onDoubleTap: _onDoubleTap,
-      child: InteractiveViewer(
-        transformationController: _transform,
-        maxScale: 8,
-        child: Center(
-          child: Hero(
-            tag: 'media-${media.id}',
-            child: AspectRatio(
-              aspectRatio: media.aspectRatio,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  MediaThumb(media: media, size: ThumbSize.large, fit: BoxFit.contain, showBadges: false),
-                  if (_original)
-                    Image(
-                      image: ResizeImage.resizeIfNeeded(
-                        w == null ? null : math.min(w, 4096),
-                        null,
-                        CachedNetworkImageProvider(session.resolve(media.fileUrl), headers: session.authHeaders),
-                      ),
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
-                      // Keeps the preview visible until the original is decoded.
-                      frameBuilder: (context, child, frame, sync) =>
-                          frame == null && !sync ? const SizedBox.shrink() : child,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                    ),
-                ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = constraints.biggest;
+          if (size != _viewport && size.width > 0 && size.height > 0) {
+            // First layout or rotation: start (again) filling the screen.
+            _viewport = size;
+            _animation.stop();
+            _transform.value = _fillMatrix(size);
+          }
+          return InteractiveViewer(
+            transformationController: _transform,
+            maxScale: 8,
+            child: Center(
+              child: Hero(
+                tag: 'media-${media.id}',
+                child: AspectRatio(
+                  aspectRatio: media.aspectRatio,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      MediaThumb(media: media, size: ThumbSize.large, fit: BoxFit.contain, showBadges: false),
+                      if (_original)
+                        Image(
+                          image: ResizeImage.resizeIfNeeded(
+                            w == null ? null : math.min(w, 4096),
+                            null,
+                            CachedNetworkImageProvider(session.resolve(media.fileUrl), headers: session.authHeaders),
+                          ),
+                          fit: BoxFit.contain,
+                          gaplessPlayback: true,
+                          // Keeps the preview visible until the original is decoded.
+                          frameBuilder: (context, child, frame, sync) =>
+                              frame == null && !sync ? const SizedBox.shrink() : child,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
