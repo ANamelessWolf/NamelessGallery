@@ -15,7 +15,7 @@ Executing requires `MEDIA_MODE=rw`. With `ro`, previews work and execution answe
 For each file the worker:
 
 1. Checks that the file still sits where the plan expected it and still has the content hash it was planned against. Otherwise the step fails with "File changed since the plan was made" (run Sync and preview again).
-2. Writes the metadata with ExifTool (`-overwrite_original`, pixels untouched; see [metadata.md](metadata.md)).
+2. Writes the metadata with ExifTool (`-overwrite_original_in_place`, pixels untouched; see [metadata.md](metadata.md)). In place keeps the file's Windows creation date; a rename (move on the same volume) keeps it too. A move across volumes (copy + verify + delete) gets a new creation date: Linux, inside Docker, cannot set it.
 3. Moves the file with `safeMove`: never overwrites (a taken name gets ` (n)`), and across volumes copies, verifies the SHA-256 and only then deletes the original.
 4. Removes folders the move left empty (never the root, inbox folders or the unsorted folder; `rmdir` cannot delete files).
 5. Re-reads the file into the index and reuses its thumbnails under the new hash.

@@ -147,7 +147,9 @@ export class OperationRunnerService {
             : undefined;
         const tags = tagsToWrite(step.metadata.after, { path, type: doc.type, hierarchy });
         if (Object.keys(tags).length) {
-          await this.metadata.exiftool.write(abs, tags as never, { writeArgs: ['-overwrite_original'] });
+          // In place: ExifTool rewrites the same file instead of replacing it, so
+          // Windows keeps its creation date (a replaced file gets a new one).
+          await this.metadata.exiftool.write(abs, tags as never, { writeArgs: ['-overwrite_original_in_place'] });
           hash = await hashFile(abs);
           step.applied.push('metadata');
           step.hashAfter = hash;
