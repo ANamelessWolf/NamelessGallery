@@ -44,6 +44,42 @@ void main() {
     expect(quiltTile(24, 2), (col: 3, row: 4, width: 2, height: 2));
   });
 
+  group('bento order', () {
+    const portrait = 0.5, landscape = 1.5, square = 1.0;
+
+    test('the most vertical image takes the tall tile, the most square one the big tile', () {
+      // Tile 0 is big (1:1), tile 5 is tall (1:2).
+      final order = bentoOrder([landscape, landscape, portrait, landscape, square, landscape, landscape, landscape]);
+      expect(order[0], 4);
+      expect(order[5], 2);
+      // The rest keep their order in the small tiles.
+      expect([for (final p in [1, 2, 3, 4, 6, 7]) order[p]], [0, 1, 3, 5, 6, 7]);
+    });
+
+    test('images only move inside their block and none is lost', () {
+      final ratios = [for (var i = 0; i < 21; i++) [portrait, landscape, square][i % 3]];
+      final order = bentoOrder(ratios);
+      expect(order.toSet().length, ratios.length);
+      for (var p = 0; p < order.length; p++) {
+        expect(order[p] ~/ 8, p ~/ 8);
+      }
+    });
+
+    test('all square: chronological order is kept', () {
+      expect(bentoOrder(List.filled(10, square)), List.generate(10, (i) => i));
+    });
+
+    test('a partial block without the tall tile only chooses the big one', () {
+      expect(bentoOrder([portrait, landscape, square]), [2, 0, 1]);
+    });
+
+    test('visible share', () {
+      expect(visibleShare(1.5, 1), closeTo(2 / 3, 1e-9));
+      expect(visibleShare(0.5, 0.5), 1);
+      expect(visibleShare(0, 1), 1);
+    });
+  });
+
   test('geometry and scroll extent', () {
     final layout = const QuiltedGridDelegate(blocks: 1, spacing: 2).getLayout(
       const SliverConstraints(

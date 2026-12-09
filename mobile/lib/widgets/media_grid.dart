@@ -59,6 +59,10 @@ class SliverMediaGrid extends StatelessWidget {
             ? constraints.crossAxisExtent / (3 * blocks) * 2
             : constraints.crossAxisExtent / columns;
         final size = thumbSizeFor(cell, MediaQuery.devicePixelRatioOf(context));
+        // Tile p shows items[order[p]]: in bento, each block puts its images where they crop least.
+        final order = bento
+            ? bentoOrder([for (final m in items) m.aspectRatio])
+            : List<int>.generate(items.length, (i) => i);
         return SliverGrid(
           gridDelegate: bento
               ? QuiltedGridDelegate(blocks: blocks, spacing: 2)
@@ -67,7 +71,8 @@ class SliverMediaGrid extends StatelessWidget {
                   mainAxisSpacing: 2,
                   crossAxisSpacing: 2,
                 ),
-          delegate: SliverChildBuilderDelegate((context, i) {
+          delegate: SliverChildBuilderDelegate((context, p) {
+            final i = order[p];
             final thumb = Hero(
               tag: 'media-${items[i].id}',
               child: MediaThumb(media: items[i], size: size),
@@ -106,6 +111,79 @@ const List<QuiltTile> quiltPattern = [
   (col: 0, row: 3, width: 1, height: 1),
   (col: 1, row: 3, width: 1, height: 1),
 ];
+
+/// Aspect ratio (width / height) of each tile shape of [quiltPattern].
+double _tileRatio(QuiltTile t) => t.width / t.height;
+
+/// Share of an image of ratio [image] that a tile of ratio [tile] shows (cover crop): 1 = whole.
+double visibleShare(double image, double tile) {
+  if (image <= 0 || tile <= 0) return 1;
+  return image < tile ? image / tile : tile / image;
+}
+
+/// Which image goes in each bento tile: `order[p]` is the index of the image shown in tile p.
+///
+/// Within each block of eight, every choice of image for the big tile and for the tall tile
+/// is tried, and the one that hides least (weighted by tile area) wins; the other images fill
+/// the small tiles in their order. Images only move inside their block, so the list stays
+/// chronological block by block. A partial last block uses the first tiles of the pattern.
+List<int> bentoOrder(List<double> ratios) {
+  final order = <int>[];
+  final perBlock = quiltPattern.length;
+  for (var start = 0; start < ratios.length; start += perBlock) {
+    final n = (ratios.length - start).clamp(0, perBlock);
+    final tiles = quiltPattern.sublist(0, n);
+    // Tiles that are not small squares: they get chosen images.
+    final special = [
+      for (var p = 0; p < n; p++)
+        if (tiles[p].width != 1 || tiles[p].height != 1) p,
+    ];
+    double scoreOf(Map<int, int> chosen) {
+      var score = 0.0;
+      final used = chosen.values.toSet();
+      for (final e in chosen.entries) {
+        final t = tiles[e.key];
+        score += t.width * t.height * visibleShare(ratios[start + e.value], _tileRatio(t));
+      }
+      for (var i = 0; i < n; i++) {
+        if (!used.contains(i)) score += visibleShare(ratios[start + i], 1);
+      }
+      return score;
+    }
+
+    // Start from the plain order (tile p shows image p): a tie keeps it.
+    var best = <int, int>{for (final p in special) p: p}; // tile -> image (block-relative)
+    var bestScore = scoreOf(best);
+    void search(int k, Map<int, int> chosen) {
+      if (k == special.length) {
+        final score = scoreOf(chosen);
+        if (score > bestScore + 1e-9) {
+          bestScore = score;
+          best = Map.of(chosen);
+        }
+        return;
+      }
+      for (var i = 0; i < n; i++) {
+        if (chosen.containsValue(i)) continue;
+        chosen[special[k]] = i;
+        search(k + 1, chosen);
+        chosen.remove(special[k]);
+      }
+    }
+
+    search(0, {});
+    final used = best.values.toSet();
+    final rest = [
+      for (var i = 0; i < n; i++)
+        if (!used.contains(i)) i,
+    ];
+    var next = 0;
+    for (var p = 0; p < n; p++) {
+      order.add(start + (best[p] ?? rest[next++]));
+    }
+  }
+  return order;
+}
 
 const _blockColumns = 3;
 const _blockRows = 4;
