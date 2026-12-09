@@ -30,9 +30,23 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
 
   @override
   void groupEdited() {
-    setState(() => _profile = _api.category(widget.name));
+    setState(_reloadProfile);
     _list.reset();
   }
+
+  void _reloadProfile() {
+    _profile = _api.category(widget.name);
+    _subNames = _sub == null ? null : _api.categoryFilters(widget.name, _sub!);
+  }
+
+  /// Picks a highlight: its own names become the filters, so the previous name filters are cleared.
+  void _pickHighlight(String? sub) => _apply(() {
+    _sub = sub;
+    _subNames = sub == null ? null : _api.categoryFilters(widget.name, sub);
+    _tags.clear();
+    _person = null;
+    _character = null;
+  });
 
   @override
   String get location => '/p/${widget.name}';
@@ -51,6 +65,9 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
   late final ApiClient _api = context.read<ApiClient>();
   late Future<CategoryProfile> _profile = _api.category(widget.name);
   String? _sub;
+
+  /// Names used in the selected highlight; null shows the whole profile's.
+  Future<NameFilters>? _subNames;
   final Set<String> _tags = {};
   String? _person;
   String? _character;
@@ -120,7 +137,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
         body: RefreshIndicator(
           onRefresh: () async {
             _api.clearSuggestions();
-            setState(() => _profile = _api.category(widget.name));
+            setState(_reloadProfile);
             await _list.reset();
           },
           child: NotificationListener<ScrollNotification>(
@@ -223,84 +240,106 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             children: [
-              _highlight(label: 'All', selected: _sub == null, onTap: () => _apply(() => _sub = null)),
+              _highlight(label: 'All', selected: _sub == null, onTap: () => _pickHighlight(null)),
               for (final s in p.subcategories)
                 _highlight(
                   label: s.name ?? 'No subcategory',
                   cover: s.cover,
                   selected: _sub == (s.name ?? MediaFilters.noSubcategory),
-                  onTap: () => _apply(() => _sub = s.name ?? MediaFilters.noSubcategory),
+                  onTap: () => _pickHighlight(s.name ?? MediaFilters.noSubcategory),
                 ),
             ],
           ),
         ),
-        SizedBox(
-          height: 48,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: FilterChip(
-                  avatar: const Icon(Icons.label_off_outlined, size: 16),
-                  label: const Text('Untagged'),
-                  tooltip: 'No tags, people or characters yet',
-                  selected: _untagged,
+        _nameFilters(p),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  /// Filter chips: Untagged and the tags on the first row, people and characters on the second.
+  /// In a highlight they are the names used in it; in "All", the whole profile's.
+  Widget _nameFilters(CategoryProfile p) {
+    final sub = _subNames;
+    if (sub == null) return _nameRows(p.names);
+    return FutureBuilder<NameFilters>(
+      future: sub,
+      // While a highlight's names load, only Untagged shows.
+      builder: (context, snap) => _nameRows(snap.data ?? NameFilters()),
+    );
+  }
+
+  Widget _nameRows(NameFilters names) {
+    Widget chip(Widget c) => Padding(padding: const EdgeInsets.only(right: 6), child: c);
+    Widget row(List<Widget> chips) => SizedBox(
+      height: 48,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: chips,
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        row([
+          chip(
+            FilterChip(
+              avatar: const Icon(Icons.label_off_outlined, size: 16),
+              label: const Text('Untagged'),
+              tooltip: 'No tags, people or characters yet',
+              selected: _untagged,
+              onSelected: (on) => _apply(() {
+                // Untagged files carry no names: name filters cannot apply.
+                _untagged = on;
+                if (on) {
+                  _tags.clear();
+                  _person = null;
+                  _character = null;
+                  _feedView = true;
+                }
+              }),
+            ),
+          ),
+          for (final t in names.tags)
+            chip(
+              FilterChip(
+                label: Text('#${t.name}'),
+                selected: _tags.contains(t.name),
+                onSelected: (on) => _apply(() {
+                  _untagged = false;
+                  on ? _tags.add(t.name) : _tags.remove(t.name);
+                }),
+              ),
+            ),
+        ]),
+        if (names.people.isNotEmpty || names.characters.isNotEmpty)
+          row([
+            for (final person in names.people)
+              chip(
+                FilterChip(
+                  avatar: const Icon(Icons.person_outline, size: 16),
+                  label: Text(person.name),
+                  selected: _person == person.name,
                   onSelected: (on) => _apply(() {
-                    // Untagged files carry no names: name filters cannot apply.
-                    _untagged = on;
-                    if (on) {
-                      _tags.clear();
-                      _person = null;
-                      _character = null;
-                      _feedView = true;
-                    }
+                    _untagged = false;
+                    _person = on ? person.name : null;
                   }),
                 ),
               ),
-              for (final t in p.tags)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: FilterChip(
-                    label: Text('#${t.name}'),
-                    selected: _tags.contains(t.name),
-                    onSelected: (on) => _apply(() {
-                      _untagged = false;
-                      on ? _tags.add(t.name) : _tags.remove(t.name);
-                    }),
-                  ),
+            for (final c in names.characters)
+              chip(
+                FilterChip(
+                  avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
+                  label: Text(c.name),
+                  selected: _character == c.name,
+                  onSelected: (on) => _apply(() {
+                    _untagged = false;
+                    _character = on ? c.name : null;
+                  }),
                 ),
-              for (final person in p.people)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: FilterChip(
-                    avatar: const Icon(Icons.person_outline, size: 16),
-                    label: Text(person.name),
-                    selected: _person == person.name,
-                    onSelected: (on) => _apply(() {
-                      _untagged = false;
-                      _person = on ? person.name : null;
-                    }),
-                  ),
-                ),
-              for (final c in p.characters)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: FilterChip(
-                    avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
-                    label: Text(c.name),
-                    selected: _character == c.name,
-                    onSelected: (on) => _apply(() {
-                      _untagged = false;
-                      _character = on ? c.name : null;
-                    }),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
+              ),
+          ]),
       ],
     );
   }

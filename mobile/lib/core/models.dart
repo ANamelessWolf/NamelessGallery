@@ -181,6 +181,19 @@ class SubcategorySummary {
 /// `GET /media/tags`: usage counts, most used first.
 typedef TagLists = ({List<NameCount> topics, List<NameCount> people, List<NameCount> characters});
 
+/// Tags, people and characters used in a category or one of its highlights, most used first.
+class NameFilters {
+  NameFilters({this.tags = const [], this.people = const [], this.characters = const []});
+  factory NameFilters.fromJson(Map<String, dynamic> j) {
+    List<NameCount> list(String key) =>
+        ((j[key] as List<dynamic>?) ?? const []).map((e) => NameCount.fromJson(e as Map<String, dynamic>)).toList();
+    return NameFilters(tags: list('tags'), people: list('people'), characters: list('characters'));
+  }
+  final List<NameCount> tags;
+  final List<NameCount> people;
+  final List<NameCount> characters;
+}
+
 class CategoryProfile {
   CategoryProfile({
     required this.category,
@@ -205,6 +218,8 @@ class CategoryProfile {
   final List<NameCount> tags;
   final List<NameCount> people;
   final List<NameCount> characters;
+
+  NameFilters get names => NameFilters(tags: tags, people: people, characters: characters);
 }
 
 class MapCluster {

@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, type PipelineStage } from 'mongoose';
 import { Media } from '../database/schemas/media.schema.js';
 import { LibraryService } from '../library/library.service.js';
+import { NO_SUBCATEGORY } from '../media/media-query.js';
 import { toMediaDto, type MediaDto } from '../media/media.dto.js';
 
 export interface CategorySummary {
@@ -38,7 +39,15 @@ export interface FolderSuggestions {
   tags: Array<{ name: string; count: number }>;
 }
 
+/** Tags, people and characters used in a category or one of its highlights, most used first. */
+export interface NameFilters {
+  tags: Array<{ name: string; count: number }>;
+  people: Array<{ name: string; count: number }>;
+  characters: Array<{ name: string; count: number }>;
+}
+
 const SUGGESTION_LIMIT = 15;
+const FILTER_LIMIT = 50;
 
 /** Categories are "accounts" (profiles); subcategories are their highlights. */
 @Injectable()
@@ -81,18 +90,12 @@ export class CategoriesService {
     }));
   }
 
-  async profile(name: string): Promise<{
-    category: CategorySummary;
-    subcategories: SubcategorySummary[];
-    tags: Array<{ name: string; count: number }>;
-    people: Array<{ name: string; count: number }>;
-    characters: Array<{ name: string; count: number }>;
-  }> {
+  async profile(name: string): Promise<{ category: CategorySummary; subcategories: SubcategorySummary[] } & NameFilters> {
     const match = { ...this.baseMatch(), category: name };
     const [summary] = (await this.list()).filter((c) => c.name === name);
     if (!summary) throw new NotFoundException('Category not found');
 
-    const [subs, tags, people, characters] = await Promise.all([
+    const [subs, names] = await Promise.all([
       this.media.aggregate([
         { $match: match },
         { $sort: { favorite: -1, takenAt: -1 } },
@@ -101,33 +104,13 @@ export class CategoriesService {
             _id: '$subcategory',
             count: { $sum: 1 },
             latestAt: { $max: '$takenAt' },
-            cover: { $first: '$$ROOT' },
+            cover: { $first: '$ROOT' },
           },
         },
         // Highlights: most media first; ties by the newest.
         { $sort: { count: -1, latestAt: -1 } },
       ]),
-      this.media.aggregate([
-        { $match: match },
-        { $unwind: '$tags' },
-        { $group: { _id: '$tags', count: { $sum: 1 } } },
-        { $sort: { count: -1, _id: 1 } },
-        { $limit: 50 },
-      ]),
-      this.media.aggregate([
-        { $match: match },
-        { $unwind: '$people' },
-        { $group: { _id: '$people', count: { $sum: 1 } } },
-        { $sort: { count: -1, _id: 1 } },
-        { $limit: 50 },
-      ]),
-      this.media.aggregate([
-        { $match: match },
-        { $unwind: '$characters' },
-        { $group: { _id: '$characters', count: { $sum: 1 } } },
-        { $sort: { count: -1, _id: 1 } },
-        { $limit: 50 },
-      ]),
+      this.names(match),
     ]);
 
     return {
@@ -138,10 +121,28 @@ export class CategoriesService {
         latestAt: s.latestAt ? new Date(s.latestAt).toISOString() : null,
         cover: s.cover ? toMediaDto(s.cover) : null,
       })),
-      tags: tags.map((t) => ({ name: t._id, count: t.count })),
-      people: people.map((p) => ({ name: p._id, count: p.count })),
-      characters: characters.map((c) => ({ name: c._id, count: c.count })),
+      ...names,
     };
+  }
+
+  /** Name filters for one highlight: `sub` is a subcategory or "__none__" (files directly in the category). */
+  filters(category: string, sub: string): Promise<NameFilters> {
+    return this.names({ ...this.baseMatch(), category, subcategory: sub === NO_SUBCATEGORY ? null : sub });
+  }
+
+  private async names(match: Record<string, unknown>): Promise<NameFilters> {
+    const top = async (field: '$tags' | '$people' | '$characters') => {
+      const rows = await this.media.aggregate<{ _id: string; count: number }>([
+        { $match: match },
+        { $unwind: field },
+        { $group: { _id: field, count: { $sum: 1 } } },
+        { $sort: { count: -1, _id: 1 } },
+        { $limit: FILTER_LIMIT },
+      ]);
+      return rows.map((r) => ({ name: r._id, count: r.count }));
+    };
+    const [tags, people, characters] = await Promise.all([top('$tags'), top('$people'), top('$characters')]);
+    return { tags, people, characters };
   }
 
   async suggestions(category: string, subcategory: string | null): Promise<FolderSuggestions> {

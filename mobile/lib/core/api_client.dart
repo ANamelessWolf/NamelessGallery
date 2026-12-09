@@ -236,6 +236,12 @@ class ApiClient {
     (d) => CategoryProfile.fromJson(d as Map<String, dynamic>),
   );
 
+  /// Name filters for one highlight: a subcategory, or [MediaFilters.noSubcategory].
+  Future<NameFilters> categoryFilters(String name, String sub) => _call(
+    () => _dio.get('/categories/${Uri.encodeComponent(name)}/filters', queryParameters: {'sub': sub}),
+    (d) => NameFilters.fromJson(d as Map<String, dynamic>),
+  );
+
   Future<PageResult<MediaItem>> media(MediaFilters filters, {String? cursor, int limit = 60}) => _call(
     () => _dio.get('/media', queryParameters: {...filters.toQuery(), 'cursor': ?cursor, 'limit': limit}),
     _page,
