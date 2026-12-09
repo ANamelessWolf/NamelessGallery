@@ -21,6 +21,7 @@ docker compose run --rm media-check          # verify the folders are readable
 docker compose --profile app up -d --build   # api + worker + mongo + redis
 npm run build                                # apply code changes (cached build, recreates only what changed)
 npm run build:api                            # API and web only; the worker is not restarted
+npm run scan                                 # sync now after moving folders in Explorer; prints the scan report
 npm run clean:build                          # rebuild from scratch (no cache); keeps the index, thumbnails and history
 ```
 

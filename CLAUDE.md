@@ -52,6 +52,7 @@ npm run mobile:apk   # from the root: release APK -> mobile/build/app/outputs/fl
 docker compose --profile app up -d --build
 npm run build        # from the root: rebuild with cache, recreate only what changed (mongo/redis untouched)
 npm run build:api    # same, API + web only: the worker keeps scanning
+npm run scan         # from the root: queue a scan in the worker and wait for its report (scan:full re-reads metadata)
 npm run clean:build   # from the root: down, rebuild images without cache, recreate containers (volumes are kept)
 ```
 

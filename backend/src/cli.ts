@@ -1,6 +1,7 @@
 /**
  * Maintenance commands that run in-process (no worker needed):
  *
+ *   node dist/cli.js sync [--force]   queue a scan in the worker (like the "Sync" button) and wait for it
  *   node dist/cli.js scan [--force] [--root Main]
  *   node dist/cli.js thumbs --missing | --all
  *   node dist/cli.js report
@@ -11,7 +12,8 @@ import { getModelToken } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { Media } from './database/schemas/media.schema.js';
 import { MediaProcessingService } from './jobs/media-processing.service.js';
-import { runPool, SCAN_REPORT_KEY, ScannerService } from './library/scanner.service.js';
+import { runPool, SCAN_REPORT_KEY, ScannerService, type ScanReport } from './library/scanner.service.js';
+import { JobsService } from './queue/jobs.service.js';
 import { SettingsService } from './settings/settings.service.js';
 import { WorkerCoreModule } from './worker.module.js';
 
@@ -25,15 +27,17 @@ async function main(argv: string[]) {
     return i >= 0 ? args[i + 1] : undefined;
   };
 
-  if (!command || !['scan', 'thumbs', 'report'].includes(command)) {
-    console.log('Usage: cli.js scan [--force] [--root <name>] | thumbs --missing|--all | report');
+  if (!command || !['sync', 'scan', 'thumbs', 'report'].includes(command)) {
+    console.log('Usage: cli.js sync [--force] | scan [--force] [--root <name>] | thumbs --missing|--all | report');
     process.exitCode = 2;
     return;
   }
 
   const app = await NestFactory.createApplicationContext(WorkerCoreModule, { logger: ['log', 'warn', 'error'] });
   try {
-    if (command === 'scan') {
+    if (command === 'sync') {
+      await sync(app.get(JobsService), app.get(SettingsService), flag('force'));
+    } else if (command === 'scan') {
       const root = option('root');
       const report = await app.get(ScannerService).scan({
         force: flag('force'),
@@ -63,6 +67,50 @@ async function main(argv: string[]) {
   } finally {
     await app.close();
   }
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Queues a scan in the running worker, so it never races the scheduled one, and
+ * waits for it. A scan already running may have started before the change that
+ * prompted this call, so it is followed by a fresh one.
+ */
+async function sync(jobs: JobsService, settings: SettingsService, force: boolean) {
+  const waitIdle = async () => {
+    let last = '';
+    for (let status = await jobs.scanStatus(); status && ['waiting', 'active', 'delayed'].includes(status.state); status = await jobs.scanStatus()) {
+      const p = status.progress as { root?: string; processed?: number } | undefined;
+      const line = p?.root ? `${p.root}: ${p.processed ?? 0} files` : status.state;
+      if (line !== last) logger.log(line);
+      last = line;
+      await sleep(1000);
+    }
+  };
+  let queued = await jobs.enqueueScan({ force, reason: 'cli' });
+  if (queued.alreadyQueued) {
+    logger.log('A scan is already running; waiting for it, then scanning again');
+    await waitIdle();
+    queued = await jobs.enqueueScan({ force, reason: 'cli' });
+  }
+  await waitIdle();
+  const report = await settings.get<ScanReport & { needThumbsCount?: number }>(SCAN_REPORT_KEY);
+  if (!report) return;
+  console.log(
+    JSON.stringify(
+      {
+        finishedAt: report.finishedAt,
+        counts: report.counts,
+        newThumbnails: report.needThumbsCount ?? 0,
+        tooDeepFolders: report.tooDeepFolders,
+        personFolders: report.personFolders,
+        invalidFolderNames: report.invalidFolderNames,
+        errors: report.errors.slice(0, 20),
+      },
+      null,
+      2,
+    ),
+  );
 }
 
 main(process.argv.slice(2)).catch((err) => {
