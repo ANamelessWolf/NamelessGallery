@@ -40,7 +40,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Profiles')),
+      appBar: AppBar(title: const Text('Albums')),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: FutureBuilder<List<CategorySummary>>(

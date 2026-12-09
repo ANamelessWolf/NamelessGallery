@@ -105,7 +105,7 @@ import { Thumb } from '../shared/thumb';
       }
       <div class="sentinel" appInfiniteScroll (reached)="list.loadMore()"></div>
     } @else if (notFound()) {
-      <p class="empty">This profile does not exist.</p>
+      <p class="empty">This album does not exist.</p>
     } @else {
       <p class="loading">Loading…</p>
     }

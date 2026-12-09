@@ -10,7 +10,7 @@ import { Thumb } from '../shared/thumb';
   imports: [RouterLink, Thumb],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h1>Profiles</h1>
+    <h1>Albums</h1>
     @if (categories(); as list) {
       <div class="list">
         @for (c of list; track c.name) {

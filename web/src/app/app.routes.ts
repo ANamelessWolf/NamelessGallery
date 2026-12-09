@@ -10,8 +10,8 @@ export const routes: Routes = [
     canActivate: [pairedGuard],
     children: [
       { path: '', loadComponent: () => import('./pages/feed').then((m) => m.Feed), title: 'NamelessGallery' },
-      { path: 'profiles', loadComponent: () => import('./pages/profiles').then((m) => m.Profiles), title: 'Profiles' },
-      { path: 'p/:name', loadComponent: () => import('./pages/profile').then((m) => m.Profile), title: 'Profile' },
+      { path: 'profiles', loadComponent: () => import('./pages/profiles').then((m) => m.Profiles), title: 'Albums' },
+      { path: 'p/:name', loadComponent: () => import('./pages/profile').then((m) => m.Profile), title: 'Album' },
       { path: 'search', loadComponent: () => import('./pages/search').then((m) => m.Search), title: 'Search' },
       { path: 'map', loadComponent: () => import('./pages/map').then((m) => m.MapPage), title: 'Map' },
       { path: 'organize', loadComponent: () => import('./pages/organize').then((m) => m.Organize), title: 'Organize' },

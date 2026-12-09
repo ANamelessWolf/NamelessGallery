@@ -82,7 +82,7 @@ class HomeShell extends StatelessWidget {
 
   static const _destinations = [
     (Icons.home_outlined, Icons.home, 'Feed'),
-    (Icons.account_circle_outlined, Icons.account_circle, 'Profiles'),
+    (Icons.photo_album_outlined, Icons.photo_album, 'Albums'),
     (Icons.search, Icons.search, 'Search'),
     (Icons.map_outlined, Icons.map, 'Map'),
     (Icons.settings_outlined, Icons.settings, 'Settings'),

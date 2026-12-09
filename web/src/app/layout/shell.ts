@@ -15,7 +15,7 @@ import { Viewer } from '../shared/viewer';
       <a routerLink="/" class="brand">NamelessGallery</a>
       <nav>
         <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Feed</a>
-        <a routerLink="/profiles" routerLinkActive="active">Profiles</a>
+        <a routerLink="/profiles" routerLinkActive="active">Albums</a>
         <a routerLink="/search" routerLinkActive="active">Search</a>
         <a routerLink="/map" routerLinkActive="active">Map</a>
         <a routerLink="/organize" routerLinkActive="active">Organize</a>
