@@ -3,11 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
-import '../core/format.dart';
+import '../core/home_signal.dart';
 import '../core/models.dart';
 import '../core/paged_controller.dart';
 import '../widgets/media_grid.dart';
-import '../widgets/thumb.dart';
+import '../widgets/post_card.dart';
 import 'viewer_screen.dart';
 
 /// Feed filters: this week / this month (in any year) and this year.
@@ -24,6 +24,13 @@ class FeedScreen extends StatefulWidget {
 class _FeedScreenState extends State<FeedScreen> {
   String? _seed;
   String? _period;
+  final _scroll = ScrollController();
+
+  void _toTop() {
+    if (_scroll.hasClients && _scroll.offset > 0) {
+      _scroll.animateTo(0, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+    }
+  }
   late final PagedController<MediaItem> _list = PagedController(_fetch)..addListener(_changed);
 
   Future<PageResult<MediaItem>> _fetch(String? cursor) async {
@@ -38,16 +45,20 @@ class _FeedScreenState extends State<FeedScreen> {
   void initState() {
     super.initState();
     _list.loadMore();
+    homePressed.addListener(_toTop);
   }
 
   @override
   void dispose() {
+    homePressed.removeListener(_toTop);
+    _scroll.dispose();
     _list.dispose();
     super.dispose();
   }
 
   Future<void> _refresh() async {
     _seed = null; // new shuffle
+    context.read<ApiClient>().clearSuggestions();
     await _list.reset();
   }
 
@@ -70,6 +81,7 @@ class _FeedScreenState extends State<FeedScreen> {
         child: NotificationListener<ScrollNotification>(
           onNotification: (n) => loadMoreOnScroll(n, _list.loadMore),
           child: CustomScrollView(
+            controller: _scroll,
             slivers: [
               SliverToBoxAdapter(
                 child: SingleChildScrollView(
@@ -95,7 +107,12 @@ class _FeedScreenState extends State<FeedScreen> {
                 itemBuilder: (context, i) => Center(
                   child: SizedBox(
                     width: maxWidth,
-                    child: _Post(media: _list.items[i], onOpen: () => _open(i)),
+                    child: PostCard(
+                      key: ValueKey(_list.items[i].id),
+                      media: _list.items[i],
+                      onOpen: () => _open(i),
+                      onChanged: (m) => _list.items[i] = m,
+                    ),
                   ),
                 ),
               ),
@@ -111,61 +128,6 @@ class _FeedScreenState extends State<FeedScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _Post extends StatelessWidget {
-  const _Post({required this.media, required this.onOpen});
-  final MediaItem media;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final m = media;
-    final muted = Theme.of(context).colorScheme.outline;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ListTile(
-            dense: true,
-            title: Text(m.category ?? 'Not sorted', style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: m.subcategory != null ? Text(m.subcategory!) : null,
-            trailing: Text(formatTakenAt(m, withTime: false), style: TextStyle(color: muted, fontSize: 12)),
-            onTap: m.category == null ? null : () => context.push('/p/${Uri.encodeComponent(m.category!)}'),
-          ),
-          GestureDetector(
-            onTap: onOpen,
-            child: AspectRatio(
-              aspectRatio: m.aspectRatio.clamp(0.8, 1.91),
-              child: Hero(
-                tag: 'media-${m.id}',
-                child: MediaThumb(media: m, size: ThumbSize.large),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (m.placeName != null) Text('📍 ${m.placeName}', style: TextStyle(color: muted, fontSize: 12)),
-                if (m.description != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(m.description!)),
-                if (m.tags.isNotEmpty || m.people.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      [...m.tags.map((t) => '#$t'), ...m.people].join('  '),
-                      style: TextStyle(color: Theme.of(context).colorScheme.primary),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

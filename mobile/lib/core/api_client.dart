@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'models.dart';
 import 'organize.dart';
 import 'people.dart';
+import 'quick_classify.dart';
 import 'session.dart';
 
 class ApiException implements Exception {
@@ -113,6 +114,23 @@ class ApiClient {
     () => _dio.get('/categories'),
     (d) => (d as List<dynamic>).map((e) => CategorySummary.fromJson(e as Map<String, dynamic>)).toList(),
   );
+
+  final Map<String, Future<FolderSuggestions>> _suggestions = {};
+
+  /// Shortcuts for files in `category` (sub null) or `category/sub`. Cached for the session.
+  Future<FolderSuggestions> suggestions(String category, String? sub) {
+    final key = '$category|${sub ?? ''}';
+    return _suggestions[key] ??= _call(
+      () => _dio.get('/categories/${Uri.encodeComponent(category)}/suggestions', queryParameters: {'sub': ?sub}),
+      (d) => FolderSuggestions.fromJson(d as Map<String, dynamic>),
+    ).catchError((Object e) {
+      _suggestions.remove(key);
+      throw e;
+    });
+  }
+
+  /// New suggestions next time (after pull to refresh).
+  void clearSuggestions() => _suggestions.clear();
 
   Future<CategoryProfile> category(String name) => _call(
     () => _dio.get('/categories/${Uri.encodeComponent(name)}'),

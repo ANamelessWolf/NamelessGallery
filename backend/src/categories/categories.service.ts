@@ -23,6 +23,21 @@ export interface SubcategorySummary {
   cover: MediaDto | null;
 }
 
+/**
+ * Quick classification shortcuts for a file, from where it lives. Most used first.
+ * - In the category itself: its subcategories (picking one moves the file there).
+ * - In a subcategory: its primary tags (third-level folders; picking one moves
+ *   the file there), and the people and secondary tags used in it (metadata only).
+ */
+export interface FolderSuggestions {
+  subcategories: Array<{ name: string; count: number }>;
+  primaryTags: Array<{ name: string; count: number }>;
+  people: Array<{ name: string; count: number }>;
+  tags: Array<{ name: string; count: number }>;
+}
+
+const SUGGESTION_LIMIT = 15;
+
 /** Categories are "accounts" (profiles); subcategories are their highlights. */
 @Injectable()
 export class CategoriesService {
@@ -116,4 +131,36 @@ export class CategoriesService {
       people: people.map((p) => ({ name: p._id, count: p.count })),
     };
   }
+
+  async suggestions(category: string, subcategory: string | null): Promise<FolderSuggestions> {
+    const match = { ...this.baseMatch(), category };
+    const count = (field: '$tags' | '$people' | '$subcategory' | '$primaryTag', extra: Record<string, unknown>, limit = SUGGESTION_LIMIT + 1) =>
+      this.media.aggregate<{ _id: string; count: number }>([
+        { $match: { ...match, ...extra } },
+        ...(field === '$tags' || field === '$people' ? [{ $unwind: field }] : []),
+        { $group: { _id: field, count: { $sum: 1 } } },
+        { $match: { _id: { $ne: null } } },
+        { $sort: { count: -1, _id: 1 } },
+        { $limit: limit },
+      ]);
+    const named = (rows: Array<{ _id: string; count: number }>, skip: string[] = []) =>
+      rows
+        .filter((r) => !skip.includes(r._id.toLowerCase()))
+        .slice(0, SUGGESTION_LIMIT)
+        .map((r) => ({ name: r._id, count: r.count }));
+
+    if (!subcategory) {
+      return { subcategories: named(await count('$subcategory', {})), primaryTags: [], people: [], tags: [] };
+    }
+    const where = { subcategory };
+    const [primary, people, tags] = await Promise.all([
+      count('$primaryTag', where, 200),
+      count('$people', where),
+      count('$tags', where, 200),
+    ]);
+    // Folder names (the subcategory and its primary tags) are not offered again as secondary tags.
+    const folders = [subcategory, ...primary.map((p) => p._id)].map((n) => n.toLowerCase());
+    return { subcategories: [], primaryTags: named(primary), people: named(people), tags: named(tags, folders) };
+  }
 }
+

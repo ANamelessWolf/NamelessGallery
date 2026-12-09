@@ -1,13 +1,11 @@
 import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { FeedPeriod, Media } from '../core/models';
 import { PagedList } from '../core/paged-list';
 import { ViewerService } from '../core/viewer.service';
-import { TakenAtPipe } from '../shared/format';
 import { InfiniteScroll } from '../shared/infinite-scroll';
-import { Thumb } from '../shared/thumb';
+import { PostCard } from '../shared/post-card';
 
 const SEED_KEY = 'feedSeed';
 const PERIOD_KEY = 'feedPeriod';
@@ -22,7 +20,7 @@ export const FEED_PERIODS: Array<{ value: FeedPeriod | null; label: string; hint
 /** Instagram-like feed: one post per item, shuffled with a session seed. */
 @Component({
   selector: 'app-feed',
-  imports: [RouterLink, Thumb, TakenAtPipe, InfiniteScroll],
+  imports: [InfiniteScroll, PostCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="feed">
@@ -34,40 +32,7 @@ export const FEED_PERIODS: Array<{ value: FeedPeriod | null; label: string; hint
         }
       </nav>
       @for (m of list.items(); track m.id; let i = $index) {
-        <article class="post card">
-          <header>
-            @if (m.category) {
-              <a [routerLink]="['/p', m.category]" class="who">
-                <strong>{{ m.category }}</strong>
-                @if (m.subcategory) {
-                  <span class="muted"> · {{ m.subcategory }}</span>
-                }
-              </a>
-            } @else {
-              <span class="muted">Not sorted · {{ m.root }}</span>
-            }
-            <span class="muted small">{{ m.takenAt | takenAt: m.takenAtOffset : false }}</span>
-          </header>
-          <button type="button" class="media" (click)="open(i)" [style.aspect-ratio]="ratio(m)">
-            <app-thumb [media]="m" size="large" />
-          </button>
-          <footer>
-            @if (m.placeName) {
-              <p class="small muted">📍 {{ m.placeName }}</p>
-            }
-            @if (m.description) {
-              <p>{{ m.description }}</p>
-            }
-            <div class="chips">
-              @for (t of m.tags; track t) {
-                <a class="chip" [routerLink]="['/search']" [queryParams]="{ tags: t }">#{{ t }}</a>
-              }
-              @for (p of m.people; track p) {
-                <a class="chip person" [routerLink]="['/search']" [queryParams]="{ person: p }">{{ p }}</a>
-              }
-            </div>
-          </footer>
-        </article>
+        <app-post-card [media]="m" (open)="open(i)" (changed)="list.replace($event)" />
       } @empty {
         @if (!list.loading()) {
           @if (period()) {
@@ -88,13 +53,6 @@ export const FEED_PERIODS: Array<{ value: FeedPeriod | null; label: string; hint
   `,
   styles: `
     .feed { max-width: 620px; margin: 0 auto; display: grid; gap: 20px; }
-    .post { padding: 0; overflow: hidden; }
-    header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 14px; }
-    .media { display: block; width: 100%; padding: 0; border: 0; background: var(--surface-2); cursor: zoom-in; max-height: 80vh; }
-    .media app-thumb { width: 100%; height: 100%; }
-    footer { padding: 10px 14px 14px; }
-    footer p { margin: 0 0 8px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .periods { display: flex; flex-wrap: wrap; gap: 8px; }
     .periods .chip { border: 1px solid var(--border); cursor: pointer; font: inherit; color: inherit; }
     .periods .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -135,10 +93,6 @@ export class Feed {
     this.list.reset();
     this.list.loadMore();
     window.scrollTo({ top: 0 });
-  }
-
-  ratio(m: Media): string {
-    return m.width && m.height ? `${m.width} / ${m.height}` : '1';
   }
 
   open(index: number): void {

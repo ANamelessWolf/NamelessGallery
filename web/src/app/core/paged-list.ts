@@ -30,6 +30,12 @@ export class PagedList<T> {
     this.error.set(null);
   }
 
+  /** Swaps an item for its updated version (same id). */
+  replace(item: T): void {
+    const id = (item as { id?: string }).id;
+    this.loaded.update((items) => items.map((i) => ((i as { id?: string }).id === id ? item : i)));
+  }
+
   loadMore(): void {
     if (this.loading() || this.done()) return;
     this.loading.set(true);

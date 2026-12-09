@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, shareReplay } from 'rxjs';
+import type { FolderSuggestions } from '../shared/quick-classify';
 import {
   CategoryProfile,
   CategorySummary,
@@ -46,6 +47,25 @@ export class ApiService {
 
   categories(): Observable<CategorySummary[]> {
     return this.http.get<CategorySummary[]>('/api/categories');
+  }
+
+  private readonly suggestionCache = new Map<string, Observable<FolderSuggestions>>();
+
+  /** Quick classification shortcuts for files in `category` or `category/sub`. Cached for the session. */
+  suggestions(category: string, sub: string | null): Observable<FolderSuggestions> {
+    const key = `${category}|${sub ?? ''}`;
+    let cached = this.suggestionCache.get(key);
+    if (!cached) {
+      cached = this.http
+        .get<FolderSuggestions>(`/api/categories/${encodeURIComponent(category)}/suggestions`, { params: toParams({ sub }) })
+        .pipe(shareReplay(1));
+      this.suggestionCache.set(key, cached);
+    }
+    return cached;
+  }
+
+  clearSuggestions(): void {
+    this.suggestionCache.clear();
   }
 
   category(name: string): Observable<CategoryProfile> {

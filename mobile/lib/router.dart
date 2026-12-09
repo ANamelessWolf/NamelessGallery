@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/home_signal.dart';
 import 'core/session.dart';
 import 'screens/feed_screen.dart';
 import 'screens/map_screen.dart';
@@ -76,7 +77,10 @@ class HomeShell extends StatelessWidget {
     (Icons.settings_outlined, Icons.settings, 'Settings'),
   ];
 
-  void _go(int i) => shell.goBranch(i, initialLocation: i == shell.currentIndex);
+  void _go(int i) {
+    shell.goBranch(i, initialLocation: i == shell.currentIndex);
+    if (i == 0) homePressed.value++;
+  }
 
   @override
   Widget build(BuildContext context) {

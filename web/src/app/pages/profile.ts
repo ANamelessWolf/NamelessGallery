@@ -8,13 +8,14 @@ import { PagedList } from '../core/paged-list';
 import { ViewerService } from '../core/viewer.service';
 import { InfiniteScroll } from '../shared/infinite-scroll';
 import { MediaGrid } from '../shared/media-grid';
+import { PostCard } from '../shared/post-card';
 import { Selection, SelectionBar } from '../shared/selection';
 import { Thumb } from '../shared/thumb';
 
 /** A category as an Instagram-like profile: highlights (subcategories), tag filters and a grid. */
 @Component({
   selector: 'app-profile',
-  imports: [RouterLink, Thumb, MediaGrid, InfiniteScroll, SelectionBar],
+  imports: [RouterLink, Thumb, MediaGrid, InfiniteScroll, SelectionBar, PostCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (profile(); as p) {
@@ -67,14 +68,31 @@ import { Thumb } from '../shared/thumb';
         </div>
       }
 
-      <app-selection-bar [selection]="selection" [items]="list.items()" (changed)="reload()" />
-      <app-media-grid
-        [items]="list.items()"
-        [selectedIds]="selection.ids()"
-        [selecting]="selection.active()"
-        (open)="open($event)"
-        (toggle)="selection.toggle($event)"
-      />
+      <div class="view-bar">
+        @if (!feedView()) {
+          <app-selection-bar [selection]="selection" [items]="list.items()" (changed)="reload()" />
+        }
+        <span class="grow"></span>
+        <div class="toggle" role="group" aria-label="View">
+          <button type="button" class="btn" [class.primary]="!feedView()" (click)="setView(false)" title="Grid">▦ Grid</button>
+          <button type="button" class="btn" [class.primary]="feedView()" (click)="setView(true)" title="Feed with quick classification">☰ Feed</button>
+        </div>
+      </div>
+      @if (feedView()) {
+        <div class="feed">
+          @for (m of list.items(); track m.id; let i = $index) {
+            <app-post-card [media]="m" (open)="open(i)" (changed)="list.replace($event)" />
+          }
+        </div>
+      } @else {
+        <app-media-grid
+          [items]="list.items()"
+          [selectedIds]="selection.ids()"
+          [selecting]="selection.active()"
+          (open)="open($event)"
+          (toggle)="selection.toggle($event)"
+        />
+      }
       @if (list.loading()) {
         <p class="loading">Loading…</p>
       } @else if (!list.items().length) {
@@ -101,6 +119,14 @@ export class Profile {
   readonly person = input<string | undefined>();
 
   readonly noSub = NO_SUBCATEGORY;
+  /** Grid or feed (posts with quick classification); remembered in this tab. */
+  readonly feedView = signal(sessionStorage.getItem('profileView') === 'feed');
+
+  setView(feed: boolean): void {
+    this.feedView.set(feed);
+    sessionStorage.setItem('profileView', feed ? 'feed' : 'grid');
+    if (feed) this.selection.clear();
+  }
   readonly notFound = signal(false);
   readonly activeTags = computed(() => (this.tags() ?? '').split(',').filter(Boolean));
   readonly activePerson = computed(() => this.person() ?? null);

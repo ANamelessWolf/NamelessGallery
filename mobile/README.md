@@ -4,7 +4,8 @@ Flutter app for phones and tablets. It talks to the NamelessGallery API on the l
 
 ## Features
 
-- Feed, category profiles, combinable search (text, category, tags, people, dates, type, favorites).
+- Feed, category profiles (grid or feed view, toggle in the app bar), combinable search (text, category, tags, people, dates, type, favorites). Tapping Home again scrolls the feed to the top.
+- **Quick classification** on feed posts, applied without a preview (undoable in the web's History): star = favorite; at a category root, chips move the photo to a subcategory; inside a subcategory, primary-tag chips move it to that folder, people and secondary-tag chips only write metadata. Chips come from what the subcategory already uses; add new ones through Edit.
 - Full-screen viewer with pinch and double-tap zoom (the original file replaces the 1600 px preview past 1.5x for JPEG/PNG/WebP), quick vertical swipes to close or open the info, video playback (HEVC is served as H.264 by the server) and an info sheet (with the file's Windows path, copyable).
 - **Edit details** (pencil icon in the viewer): add / remove tags, change category and subcategory (moves the file). Shows the server's preview before applying.
 - **Crop / resize** (crop icon, photos only): aspect presets, drag the corners, resize by width, height, long side or percent keeping the ratio. Saves a new `name_edit.jpg`; the original is never changed.

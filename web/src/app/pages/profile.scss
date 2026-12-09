@@ -80,3 +80,24 @@
     height: 80px;
   }
 }
+
+.view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.view-bar .grow {
+  flex: 1;
+}
+.toggle {
+  display: flex;
+  gap: 4px;
+}
+.feed {
+  max-width: 620px;
+  margin: 0 auto;
+  display: grid;
+  gap: 20px;
+}
