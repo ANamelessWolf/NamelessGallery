@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { hashFile } from '../common/hash.js';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, extname, join, resolve } from 'node:path';
 import { exists, pruneEmptyDirs, safeMove } from '../common/safe-fs.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { Operation, type OperationStatus, type OperationStep } from '../database/schemas/operation.schema.js';
@@ -12,7 +12,8 @@ import { ScannerService } from '../library/scanner.service.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { JobsService } from '../queue/jobs.service.js';
 import { ThumbsService } from '../thumbs/thumbs.service.js';
-import { tagsToWrite } from './metadata-writer.js';
+import { exifFallbackProblem, isDamagedExifError, tagsToWrite, withoutExifTags, type WriteTags } from './metadata-writer.js';
+import { correctedExtensionOf } from '../common/file-signature.js';
 import { PhotoEditorService } from './photo-editor.service.js';
 import { unlink } from 'node:fs/promises';
 
@@ -138,36 +139,78 @@ export class OperationRunnerService {
     if (originalHash !== step.hash) throw new Error('File changed since the plan was made; run Sync and preview again');
     let hash = originalHash;
 
+    // A file whose extension does not match its content (a JPEG named .png): ExifTool
+    // refuses to write it. A move gives it the right extension, so it moves first.
+    const wrongExtension = doc.type === 'image' && step.metadata ? await correctedExtensionOf(abs) : null;
+    if (wrongExtension && !(step.move && extname(step.move.toPath).toLowerCase() === wrongExtension)) {
+      throw new Error(
+        `This file is really ${wrongExtension.slice(1).toUpperCase()} but named ${extname(abs)}, so its metadata can't be written ` +
+          `in place. Move it to another folder (it gets the right extension), or rename it to ${wrongExtension} and run Sync.`,
+      );
+    }
+
+    const writeMetadata = async () => {
+      if (!step.metadata) return;
+      // Other apps' hierarchical keywords are kept: read them right before writing.
+      const hierarchy =
+        step.metadata.after.characters !== undefined
+          ? ((await this.metadata.exiftool.read(abs)) as { HierarchicalSubject?: unknown }).HierarchicalSubject
+          : undefined;
+      const tags = tagsToWrite(step.metadata.after, { path, type: doc.type, hierarchy });
+      if (!Object.keys(tags).length) return;
+      const dateChanged =
+        step.metadata.after.takenAt !== undefined &&
+        (step.metadata.after.takenAt !== (step.metadata.before.takenAt ?? null) ||
+          (step.metadata.after.takenAtOffset ?? null) !== (step.metadata.before.takenAtOffset ?? null));
+      await this.writeTags(abs, tags, dateChanged);
+      hash = await hashFile(abs);
+      step.applied!.push('metadata');
+      step.hashAfter = hash;
+    };
+    const move = async () => {
+      if (!step.move) return;
+      const target = this.library.absPath(step.move.toRoot, step.move.toPath);
+      const result = await safeMove(abs, target, hash);
+      step.applied!.push('move');
+      await this.pruneSource(root, dirname(abs));
+      root = step.move.toRoot;
+      path = this.library.relPath(root, result.to);
+      abs = result.to;
+      // Record where it really went (a " (n)" suffix may have been added).
+      step.move = { ...step.move, toPath: path };
+    };
+
     try {
-      if (step.metadata) {
-        // Other apps' hierarchical keywords are kept: read them right before writing.
-        const hierarchy =
-          step.metadata.after.characters !== undefined
-            ? ((await this.metadata.exiftool.read(abs)) as { HierarchicalSubject?: unknown }).HierarchicalSubject
-            : undefined;
-        const tags = tagsToWrite(step.metadata.after, { path, type: doc.type, hierarchy });
-        if (Object.keys(tags).length) {
-          // In place: ExifTool rewrites the same file instead of replacing it, so
-          // Windows keeps its creation date (a replaced file gets a new one).
-          await this.metadata.exiftool.write(abs, tags as never, { writeArgs: ['-overwrite_original_in_place'] });
-          hash = await hashFile(abs);
-          step.applied.push('metadata');
-          step.hashAfter = hash;
-        }
-      }
-      if (step.move) {
-        const target = this.library.absPath(step.move.toRoot, step.move.toPath);
-        const result = await safeMove(abs, target, hash);
-        step.applied.push('move');
-        await this.pruneSource(root, dirname(abs));
-        root = step.move.toRoot;
-        path = this.library.relPath(root, result.to);
-        abs = result.to;
-        // Record where it really went (a " (n)" suffix may have been added).
-        step.move = { ...step.move, toPath: path };
+      if (wrongExtension) {
+        await move();
+        await writeMetadata();
+      } else {
+        await writeMetadata();
+        await move();
       }
     } finally {
       if (step.applied.length) await this.refresh(step.mediaId, root, path, originalHash, step);
+    }
+  }
+
+  /**
+   * Writes the tags in place: ExifTool rewrites the same file instead of replacing it, so
+   * Windows keeps its creation date (a replaced file gets a new one). When the file's EXIF
+   * block is damaged, the EXIF tags are left out if nothing would be lost (see
+   * exifFallbackProblem); XMP and IPTC carry the names.
+   */
+  private async writeTags(abs: string, tags: WriteTags, dateChanged: boolean): Promise<void> {
+    const args = { writeArgs: ['-overwrite_original_in_place'] };
+    try {
+      await this.metadata.exiftool.write(abs, tags as never, args);
+    } catch (error) {
+      const rest = withoutExifTags(tags);
+      if (!isDamagedExifError(error) || Object.keys(rest).length === Object.keys(tags).length) throw error;
+      const current = (await this.metadata.exiftool.read(abs)) as { XPKeywords?: unknown; ImageDescription?: unknown };
+      const problem = exifFallbackProblem(tags, current, dateChanged);
+      if (problem) throw new Error(`The file's EXIF block is damaged: ${problem}`);
+      this.logger.warn(`Damaged EXIF in ${abs}: wrote XMP and IPTC only`);
+      await this.metadata.exiftool.write(abs, rest as never, args);
     }
   }
 

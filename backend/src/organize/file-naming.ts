@@ -12,7 +12,8 @@ import { wallTime } from './edit-state.js';
  *   ("Full Metal Alchemist" -> "FullMetalAlchemist").
  * - The first person, else the first character; an empty part is left out.
  * - NNN: 001, 002… the first free one in the destination folder.
- * - The extension is kept as it is.
+ * - The extension is kept as it is, unless the content is another image type
+ *   (a JPEG named .png): the planner then gives the real one (common/file-signature.ts).
  */
 
 export interface NamingInput {

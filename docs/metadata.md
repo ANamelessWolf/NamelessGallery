@@ -25,6 +25,7 @@ Writing (organize, see [operations.md](operations.md)):
 
 - GPS is written as signed decimal values without `-n`; exiftool-vendored sets the N/S/E/W references.
 - Every write keeps the original file's other metadata and never touches pixels.
+- Damaged EXIF block (ExifTool: `Error reading … in IFD0`, a broken pointer some apps leave): EXIF can't be rewritten, so the write is retried with only the XMP and IPTC tags, which carry tags, people and characters. It is refused instead when that would lose something: a date change (dates live in EXIF), or Windows keywords (`XPKeywords`) / an EXIF description that differ from what would be written, since the scan would read them back. Rebuilding the EXIF block is not attempted: it drops maker notes and other data.
 - Characters: `lr:hierarchicalSubject` is read from the file right before writing; entries outside `Characters|` (other apps' keyword trees) are kept.
 
 Cropping / resizing (editor):

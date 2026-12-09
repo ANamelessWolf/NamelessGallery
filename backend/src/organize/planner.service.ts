@@ -19,6 +19,7 @@ import {
 import { canWriteMetadata } from './metadata-writer.js';
 import { cropPixels, editedName, outputSize, type EditRequest } from './edit-geometry.js';
 import { isHeic } from '../common/media-types.js';
+import { correctedExtensionOf } from '../common/file-signature.js';
 import { freeNormalizedPath, hasNormalizedName, normalizedBase } from './file-naming.js';
 
 export const MAX_PLAN_ITEMS = 5000;
@@ -274,8 +275,10 @@ export class PlannerService {
   ): Promise<{ root: string; path: string }> {
     const folder = posix.dirname(target.path) === '.' ? '' : posix.dirname(target.path);
     const base = normalizedBase(state);
-    const ext = posix.extname(doc.name);
     const current = this.library.absPath(doc.root, doc.path);
+    // A file saved with the wrong extension (a JPEG named .png) gets the real one: it is renamed anyway.
+    const corrected = doc.type === 'image' ? await correctedExtensionOf(current).catch(() => null) : null;
+    const ext = corrected ?? posix.extname(doc.name);
     const path = await freeNormalizedPath(folder, base, ext, async (p) => {
       const abs = this.library.absPath(target.root, p);
       if (taken.has(abs)) return true;

@@ -1,5 +1,5 @@
 import { extname } from 'node:path';
-import { hierarchyWithCharacters } from '../metadata/metadata.mapping.js';
+import { hierarchyWithCharacters, splitXpKeywords } from '../metadata/metadata.mapping.js';
 import type { MediaType } from '../common/media-types.js';
 import { wallTime, type MetadataFields } from './edit-state.js';
 
@@ -107,4 +107,45 @@ export function tagsToWrite(
     }
   }
   return out;
+}
+
+/**
+ * ExifTool could not read the file's EXIF block (a broken pointer, as some
+ * apps leave): EXIF tags can't be written, but XMP and IPTC still can.
+ */
+export function isDamagedExifError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /Error reading .* in (IFD\d*|SubIFD\d*|ExifIFD|InteropIFD|GPS|MakerNotes)\b/i.test(message);
+}
+
+const isExifTag = (key: string) => key.startsWith('EXIF:') || key === 'XPKeywords';
+
+/** The tags without the ones stored in the EXIF block. */
+export function withoutExifTags(tags: WriteTags): WriteTags {
+  return Object.fromEntries(Object.entries(tags).filter(([key]) => !isExifTag(key)));
+}
+
+/**
+ * Why the EXIF tags can't simply be left out, or null when they can. Leaving
+ * them out is safe only when nothing would be lost or come back: the date is
+ * not changing, and the file's Windows keywords / description already say what
+ * would be written (the scan reads them back).
+ */
+export function exifFallbackProblem(
+  tags: WriteTags,
+  current: { XPKeywords?: unknown; ImageDescription?: unknown },
+  dateChanged: boolean,
+): string | null {
+  if (dateChanged && Object.keys(tags).some((k) => k.startsWith('EXIF:DateTime') || k === 'EXIF:CreateDate')) {
+    return 'its date is stored there and cannot be changed';
+  }
+  const same = (a: unknown, b: unknown) => String(a ?? '').trim() === String(b ?? '').trim();
+  if ('XPKeywords' in tags) {
+    const now = splitXpKeywords(current.XPKeywords).join(';');
+    if (now && !same(now, tags.XPKeywords)) return 'its Windows keywords (XPKeywords) cannot be updated';
+  }
+  if ('EXIF:ImageDescription' in tags && current.ImageDescription && !same(current.ImageDescription, tags['EXIF:ImageDescription'])) {
+    return 'its description cannot be updated';
+  }
+  return null;
 }

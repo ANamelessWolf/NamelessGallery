@@ -61,7 +61,7 @@ ddmmyyyy[_Subcategory][_Who]_nnn.ext      e.g. 14112023_FullMetalAlchemist_Edwar
 - `Who`: the first person, else the first character; omitted when there is neither.
 - Parts keep only letters and digits: accents are removed (`París` → `Paris`), spaces and symbols dropped (`Full Metal Alchemist` → `FullMetalAlchemist`).
 - `nnn`: always three digits, the first free index for that name and extension in the destination folder (on disk and in the same plan). A photo and a video can share an index (`_001.jpg`, `_001.mp4`), which keeps Live Photo pairs together.
-- The extension keeps its original case.
+- The extension keeps its original case, unless it does not match the content: an image saved with the wrong extension (a JPEG named `.png`, recognized by its first bytes) gets the real one (`.jpg`), and moves before its metadata is written, because ExifTool refuses to write a file whose extension lies. Such a file can't have its metadata edited in place: the edit asks to move it or to rename it in Explorer.
 
 The code is `backend/src/organize/file-naming.ts`.
 
