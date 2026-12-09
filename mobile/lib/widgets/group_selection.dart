@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
 import '../core/models.dart';
+import '../core/paged_controller.dart';
 import '../screens/edit_details_screen.dart';
 import 'plan_flow.dart';
 
@@ -13,8 +14,16 @@ mixin GroupSelection<T extends StatefulWidget> on State<T> {
   /// Ids picked; null = not selecting.
   Set<String>? selected;
 
-  /// The files on screen.
-  List<MediaItem> get selectableItems;
+  /// The list on screen; "select all" loads its remaining pages first.
+  PagedController<MediaItem> get selectableList;
+
+  List<MediaItem> get selectableItems => selectableList.items;
+
+  /// The most files one group action takes (the server's plan limit).
+  static const maxFiles = 5000;
+
+  /// While "select all" loads the remaining pages.
+  bool _loadingAll = false;
 
   /// After a group edit: reload the list (files may have left it).
   void groupEdited();
@@ -24,6 +33,34 @@ mixin GroupSelection<T extends StatefulWidget> on State<T> {
   void startSelecting() => setState(() => selected = {});
 
   void stopSelecting() => setState(() => selected = null);
+
+  /// Selects every file of the list, not only the pages loaded so far.
+  Future<void> _selectAll() async {
+    final list = selectableList;
+    setState(() => _loadingAll = true);
+    while (!list.done && list.error == null && list.items.length < maxFiles && mounted) {
+      final before = list.items.length;
+      await list.loadMore();
+      // Another load was running (scrolling): wait for it instead of spinning.
+      if (list.items.length == before && list.loading) await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    if (!mounted) return;
+    setState(() {
+      _loadingAll = false;
+      if (selected != null) selected = {for (final m in list.items.take(maxFiles)) m.id};
+    });
+    if (list.error != null || (!list.done && list.items.length >= maxFiles)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            list.error != null
+                ? 'Could not load every file: ${list.error}'
+                : 'Selected the first $maxFiles files',
+          ),
+        ),
+      );
+    }
+  }
 
   void toggleSelected(MediaItem m) {
     final s = selected;
@@ -43,16 +80,22 @@ mixin GroupSelection<T extends StatefulWidget> on State<T> {
   /// App bar while selecting: count, select all, edit, delete.
   PreferredSizeWidget selectionAppBar() {
     final picked = _picked;
-    final all = selectableItems.isNotEmpty && picked.length == selectableItems.length;
+    final all = selectableList.done && selectableItems.isNotEmpty && picked.length == selectableItems.length;
     return AppBar(
       leading: IconButton(tooltip: 'Cancel', icon: const Icon(Icons.close), onPressed: stopSelecting),
       title: Text(picked.isEmpty ? 'Select files' : '${picked.length} selected'),
       actions: [
-        IconButton(
-          tooltip: all ? 'Select none' : 'Select all loaded',
-          icon: Icon(all ? Icons.deselect : Icons.select_all),
-          onPressed: () => setState(() => selected = all ? {} : {for (final m in selectableItems) m.id}),
-        ),
+        if (_loadingAll)
+          const Padding(
+            padding: EdgeInsets.all(14),
+            child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        else
+          IconButton(
+            tooltip: all ? 'Select none' : 'Select all',
+            icon: Icon(all ? Icons.deselect : Icons.select_all),
+            onPressed: () => all ? setState(() => selected = {}) : _selectAll(),
+          ),
         IconButton(
           tooltip: 'Edit',
           icon: const Icon(Icons.edit_outlined),

@@ -29,7 +29,7 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> with GroupSelection {
   @override
-  List<MediaItem> get selectableItems => _list.items;
+  PagedController<MediaItem> get selectableList => _list;
 
   @override
   void groupEdited() => _list.reset();

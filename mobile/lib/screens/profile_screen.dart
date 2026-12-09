@@ -26,7 +26,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
   PagedController<MediaItem> get mediaList => _list;
 
   @override
-  List<MediaItem> get selectableItems => _list.items;
+  PagedController<MediaItem> get selectableList => _list;
 
   @override
   void groupEdited() {
