@@ -104,7 +104,7 @@ export class CategoriesService {
             _id: '$subcategory',
             count: { $sum: 1 },
             latestAt: { $max: '$takenAt' },
-            cover: { $first: '$ROOT' },
+            cover: { $first: '$$ROOT' },
           },
         },
         // Highlights: most media first; ties by the newest.
