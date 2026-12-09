@@ -44,6 +44,8 @@ const EnvSchema = z.object({
   PAIRING_SECRET: z.string().min(8, 'PAIRING_SECRET must be at least 8 characters'),
   INBOX_FOLDERS: z.string().default('Camera Roll').transform(csv),
   UNSORTED_FOLDER: z.string().default('_Por clasificar'),
+  /** Deleted files are moved here (top folder of each root), so a delete can be undone. */
+  TRASH_FOLDER: z.string().trim().min(1).default('_Trash'),
   SCAN_INTERVAL_MINUTES: z.coerce.number().min(0).default(60),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(2),
   TZ: z.string().optional(),
@@ -65,6 +67,7 @@ export type AppConfig = {
   pairingSecret: string;
   inboxFolders: string[];
   unsortedFolder: string;
+  trashFolder: string;
   scanIntervalMinutes: number;
   workerConcurrency: number;
   timeZone?: string;
@@ -96,6 +99,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     pairingSecret: e.PAIRING_SECRET,
     inboxFolders: e.INBOX_FOLDERS,
     unsortedFolder: e.UNSORTED_FOLDER,
+    trashFolder: e.TRASH_FOLDER,
     scanIntervalMinutes: e.SCAN_INTERVAL_MINUTES,
     workerConcurrency: e.WORKER_CONCURRENCY,
     timeZone: e.TZ,

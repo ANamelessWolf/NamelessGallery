@@ -105,7 +105,7 @@ export class ScannerService {
       }
       let processed = 0;
       const queue: string[] = [];
-      for await (const file of this.walk(rootPath, report)) queue.push(file);
+      for await (const file of this.walk(rootPath, report, rootPath)) queue.push(file);
 
       await runPool(queue, Math.max(2, this.libraryConcurrency()), async (absPath) => {
         const relPath = this.library.relPath(root, absPath);
@@ -179,7 +179,7 @@ export class ScannerService {
     this.logger.warn(`${path}: ${error}`);
   }
 
-  private async *walk(dir: string, report: ScanReport): AsyncGenerator<string> {
+  private async *walk(dir: string, report: ScanReport, rootPath: string): AsyncGenerator<string> {
     let entries: Dirent[];
     try {
       entries = await readdir(dir, { withFileTypes: true });
@@ -190,10 +190,12 @@ export class ScannerService {
     for (const entry of entries) {
       if (entry.name.startsWith('.') || entry.name.startsWith('$')) continue;
       const full = join(dir, entry.name);
+      // Deleted files: hidden until restored (undo, or moved back in Explorer).
+      if (entry.isDirectory() && dir === rootPath && entry.name.toLowerCase() === this.library.trashFolder.toLowerCase()) continue;
       if (entry.isDirectory()) {
         const invalid = validateFolderName(entry.name);
         if (invalid && report.invalidFolderNames.length < MAX_REPORT_ITEMS) report.invalidFolderNames.push(full);
-        yield* this.walk(full, report);
+        yield* this.walk(full, report, rootPath);
       } else if (entry.isFile() && !IGNORED_FILES.has(entry.name.toLowerCase()) && mediaTypeOf(entry.name)) {
         yield full;
       }
@@ -284,7 +286,8 @@ export class ScannerService {
     const fields = this.buildFields(root, relPath, name, type, meta, st.size, Math.trunc(st.mtimeMs), hash, doc.lastScanId ?? '');
     // A stale record of a file that used to live at the target path would block the unique index.
     await this.media.deleteMany({ root, path: relPath, _id: { $ne: doc._id }, missing: true });
-    await this.media.updateOne({ _id: doc._id }, { $set: fields });
+    // A file moved to the trash stays indexed (for undo and thumbnails) but hidden.
+    await this.media.updateOne({ _id: doc._id }, { $set: { ...fields, missing: this.library.isTrashPath(relPath) } });
     await this.upsertTags(
       new Map(fields.tags.map((t) => [t.toLowerCase(), t])),
       new Map(fields.people.map((p) => [p.toLowerCase(), p])),

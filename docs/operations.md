@@ -72,6 +72,14 @@ Sources come from the configuration: each inbox folder of the library root (`INB
 - HEIC is decoded with libheif; the copy is a JPEG.
 - Undoing an edit deletes the copy, and only while it is unchanged (same hash).
 
+## Delete
+
+Nothing is erased. Delete moves each file to the trash folder (`TRASH_FOLDER`, default `_Trash`) at the top of its own root, keeping its path, e.g. `Main/Camera/Trips/a.jpg` → `Main/_Trash/Camera/Trips/a.jpg`.
+
+- The scanner never enters the trash folder and it is never a category; trashed files stay in the index as hidden (`missing`), with their thumbnails, so undo is instant.
+- Undo (Organize → History) moves the file back. Moving it out of the trash in Explorer also works: the next scan finds it by hash.
+- Emptying the trash is manual, in Explorer (files then go to the Windows / OneDrive recycle bin).
+
 ## Undo
 
 `POST /api/operations/:id/undo?dryRun=true` builds the reverse plan from the steps that were applied: files move back (with a ` (n)` suffix if the old name was taken meanwhile) and metadata is written back to its previous values.

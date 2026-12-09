@@ -205,7 +205,7 @@ export interface PlanResult {
   plan: Plan;
 }
 
-export type OperationKind = 'import' | 'bulk-edit' | 'edit' | 'undo';
+export type OperationKind = 'import' | 'bulk-edit' | 'edit' | 'delete' | 'undo';
 export type OperationStatus = 'pending' | 'running' | 'done' | 'partial' | 'failed' | 'undone' | 'partially-undone';
 
 export interface OperationSummary {

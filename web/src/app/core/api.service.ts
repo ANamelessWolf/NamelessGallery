@@ -140,6 +140,11 @@ export class ApiService {
     return this.http.post<PlanResult>(`/api/operations/${id}/undo`, {}, { params: { dryRun: String(!execute) } });
   }
 
+  /** Moves files to the trash folder (undoable). Preview unless `execute`. */
+  deleteMedia(ids: string[], execute = false): Observable<PlanResult> {
+    return this.http.post<PlanResult>('/api/media/delete', { ids }, { params: { dryRun: String(!execute) } });
+  }
+
   editMedia(id: string, edit: EditRequest, execute = false): Observable<PlanResult> {
     return this.http.post<PlanResult>(`/api/media/${id}/edit`, edit, { params: { dryRun: String(!execute) } });
   }

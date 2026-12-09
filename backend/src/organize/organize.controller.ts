@@ -21,6 +21,8 @@ const bulkSchema = z.object({
   changes: changesSchema,
 });
 
+const deleteSchema = z.object({ ids: z.array(z.string()).min(1).max(MAX_PLAN_ITEMS) });
+
 const destinationSchema = z
   .string()
   .trim()
@@ -64,6 +66,17 @@ export class OrganizeController {
     @Query('dryRun', { schema: dryRunSchema }) dryRun: boolean,
   ) {
     const plan = await this.planner.planBulk(body.ids, body.changes);
+    return dryRun ? { operationId: null, plan } : this.planner.execute(plan);
+  }
+
+  /** Moves files to the trash folder (undoable). */
+  @Post('media/delete')
+  @HttpCode(200)
+  async remove(
+    @Body({ schema: deleteSchema }) body: z.infer<typeof deleteSchema>,
+    @Query('dryRun', { schema: dryRunSchema }) dryRun: boolean,
+  ) {
+    const plan = await this.planner.planDelete(body.ids);
     return dryRun ? { operationId: null, plan } : this.planner.execute(plan);
   }
 

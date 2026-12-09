@@ -13,6 +13,9 @@ Future<OperationState?> previewAndApply(
   BuildContext context, {
   required Future<PlanResult> Function(bool dryRun) request,
   String applyLabel = 'Apply',
+  String title = 'Preview',
+  String? note,
+  bool destructive = false,
 }) async {
   final api = context.read<ApiClient>();
   final messenger = ScaffoldMessenger.of(context);
@@ -27,7 +30,13 @@ Future<OperationState?> previewAndApply(
 
   final confirmed = await showDialog<bool>(
     context: context,
-    builder: (_) => _PlanDialog(plan: preview.plan, applyLabel: applyLabel),
+    builder: (_) => _PlanDialog(
+      plan: preview.plan,
+      applyLabel: applyLabel,
+      title: title,
+      note: note,
+      destructive: destructive,
+    ),
   );
   if (confirmed != true || !context.mounted) return null;
 
@@ -74,9 +83,18 @@ Future<T> _withProgress<T>(BuildContext context, String label, Future<T> Functio
 }
 
 class _PlanDialog extends StatelessWidget {
-  const _PlanDialog({required this.plan, required this.applyLabel});
+  const _PlanDialog({
+    required this.plan,
+    required this.applyLabel,
+    required this.title,
+    required this.note,
+    required this.destructive,
+  });
   final Plan plan;
   final String applyLabel;
+  final String title;
+  final String? note;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
@@ -86,13 +104,14 @@ class _PlanDialog extends StatelessWidget {
     final skipped = plan.items.where((i) => i.skipped != null).toList();
     final canApply = plan.writable && plan.hasWork;
     return AlertDialog(
-      title: const Text('Preview'),
+      title: Text(title),
       content: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(plan.summary, style: theme.textTheme.titleSmall),
+            if (note != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(note!)),
             const SizedBox(height: 8),
             Text('${plan.metadata} metadata change(s) · ${plan.moves} move(s) · ${plan.skipped} skipped'),
             for (final m in moves.take(5)) ...[
@@ -123,7 +142,11 @@ class _PlanDialog extends StatelessWidget {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        FilledButton(onPressed: canApply ? () => Navigator.pop(context, true) : null, child: Text(applyLabel)),
+        FilledButton(
+          style: destructive ? FilledButton.styleFrom(backgroundColor: theme.colorScheme.error) : null,
+          onPressed: canApply ? () => Navigator.pop(context, true) : null,
+          child: Text(applyLabel),
+        ),
       ],
     );
   }

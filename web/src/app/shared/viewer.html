@@ -96,6 +96,7 @@
           @if (m.type === 'image' && m.width && m.height) {
             <button type="button" class="btn" (click)="cropping.set(true)">Crop / resize…</button>
           }
+          <button type="button" class="btn danger" [disabled]="deleting()" (click)="delete(m)">{{ deleting() ? 'Deleting…' : 'Delete' }}</button>
           <a class="original" [href]="m.fileUrl" target="_blank" rel="noopener">Open original</a>
         </div>
       </aside>

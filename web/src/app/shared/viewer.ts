@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, HostListener, computed, effect, inj
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { Media, NO_SUBCATEGORY } from '../core/models';
+import { MediaEvents } from '../core/media-events';
 import { ViewerService } from '../core/viewer.service';
+import { deleteMedia } from './delete-media';
 import { BulkEdit } from './bulk-edit';
 import { PhotoEditor } from './photo-editor';
 import { BytesPipe, DurationPipe, TakenAtPipe } from './format';
@@ -18,6 +20,8 @@ import { BytesPipe, DurationPipe, TakenAtPipe } from './format';
 export class Viewer {
   private readonly viewer = inject(ViewerService);
   private readonly api = inject(ApiService);
+  private readonly events = inject(MediaEvents);
+  readonly deleting = signal(false);
   readonly state = this.viewer.state;
   readonly current = computed(() => {
     const s = this.state();
@@ -64,6 +68,13 @@ export class Viewer {
   onCropped(saved: boolean): void {
     this.cropping.set(false);
     if (saved) this.reloadTick.update((n) => n + 1);
+  }
+
+  async delete(m: Media): Promise<void> {
+    this.deleting.set(true);
+    const deleted = await deleteMedia(this.api, this.events, [m.id]);
+    this.deleting.set(false);
+    if (deleted) this.viewer.remove([m.id]);
   }
 
   onEdited(ran: boolean): void {

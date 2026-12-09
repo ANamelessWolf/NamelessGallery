@@ -1,4 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ApiService } from '../core/api.service';
+import { MediaEvents } from '../core/media-events';
+import { deleteMedia } from './delete-media';
 import { Media } from '../core/models';
 import { BulkEdit } from './bulk-edit';
 
@@ -42,6 +45,9 @@ export class Selection {
         <button type="button" class="btn" (click)="sel.selectAll(itemIds())">Select all {{ items().length }} loaded</button>
         <span class="grow"></span>
         <button type="button" class="btn primary" [disabled]="!sel.count()" (click)="editing.set(true)">Edit…</button>
+        <button type="button" class="btn danger" [disabled]="!sel.count() || deleting()" (click)="delete()">
+          {{ deleting() ? 'Deleting…' : 'Delete' }}
+        </button>
         <button type="button" class="btn" (click)="sel.clear()">Cancel</button>
       </div>
     }
@@ -61,6 +67,9 @@ export class SelectionBar {
   /** Emits after an operation ran, so the page reloads its list. */
   readonly changed = output<void>();
   readonly editing = signal(false);
+  readonly deleting = signal(false);
+  private readonly api = inject(ApiService);
+  private readonly events = inject(MediaEvents);
 
   readonly itemIds = computed(() => this.items().map((m) => m.id));
   readonly selectedList = computed(() => [...this.selection().ids()]);
@@ -68,6 +77,13 @@ export class SelectionBar {
     const ids = this.selection().ids();
     return this.items().find((m) => ids.has(m.id))?.takenAtOffset ?? null;
   });
+
+  async delete(): Promise<void> {
+    this.deleting.set(true);
+    const deleted = await deleteMedia(this.api, this.events, this.selectedList());
+    this.deleting.set(false);
+    if (deleted) this.selection().clear();
+  }
 
   onClosed(ran: boolean): void {
     this.editing.set(false);

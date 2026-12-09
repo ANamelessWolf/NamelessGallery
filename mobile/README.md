@@ -9,6 +9,7 @@ Flutter app for phones and tablets. It talks to the NamelessGallery API on the l
 - **Edit details** (pencil icon in the viewer): add / remove tags, change category and subcategory (moves the file). Shows the server's preview before applying.
 - **Crop / resize** (crop icon, photos only): aspect presets, drag the corners, resize by width, height, long side or percent keeping the ratio. Saves a new `name_edit.jpg`; the original is never changed.
 - **People** (Settings → People): catalog of people linked to the phone contacts (synced with Google). Sync reads the contacts (permission asked once), links people with the same name, uploads photos of linked contacts, and flags contacts renamed in Google so you can rename them in the photos (preview + undo). In Edit details, "Add person" picks from the catalog, the contacts, or a plain name.
+- **Delete** (trash icon in the viewer): moves the file to the library's `_Trash` folder after a confirmation; undo it in the web app.
 - Writes need `MEDIA_MODE=rw` on the server; in read-only mode the preview still works. Undo is in the web app (Organize → History).
 - Map with server-side clusters (`GET /api/map`), tap a cluster to see its photos.
 - Responsive layout: bottom navigation on phones, navigation rail at ≥ 840 dp (tablet landscape).

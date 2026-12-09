@@ -147,6 +147,12 @@ class ApiClient {
     (d) => PlanResult.fromJson(d as Map<String, dynamic>),
   );
 
+  /// Moves files to the trash folder of their root (undoable from the web's History).
+  Future<PlanResult> deleteMedia(List<String> ids, {required bool dryRun}) => _call(
+    () => _dio.post('/media/delete', queryParameters: {'dryRun': '$dryRun'}, data: {'ids': ids}),
+    (d) => PlanResult.fromJson(d as Map<String, dynamic>),
+  );
+
   /// Photo editor: crop / resize into a new JPEG next to the original.
   Future<PlanResult> editPhoto(String id, Map<String, dynamic> request, {required bool dryRun}) => _call(
     () => _dio.post('/media/$id/edit', queryParameters: {'dryRun': '$dryRun'}, data: request),

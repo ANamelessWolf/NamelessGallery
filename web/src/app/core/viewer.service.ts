@@ -22,8 +22,21 @@ export class ViewerService {
     // Called from effects: never track the viewer state (it is written here).
     untracked(() => {
       const s = this.state();
-      if (s && s.items !== items) this.state.set({ ...s, items });
+      if (!s || s.items === items) return;
+      if (!items.length) {
+        this.state.set(null);
+        return;
+      }
+      this.state.set({ ...s, items, index: Math.min(s.index, items.length - 1) });
     });
+  }
+
+  /** Drops items (e.g. deleted) from the open viewer. */
+  remove(ids: Iterable<string>): void {
+    const s = this.state();
+    if (!s) return;
+    const gone = new Set(ids);
+    this.updateItems(s.items.filter((m) => !gone.has(m.id)));
   }
 
   close(): void {

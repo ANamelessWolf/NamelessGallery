@@ -29,6 +29,15 @@ export class LibraryService {
     return this.config.inboxFolders;
   }
 
+  /** Top folder of every root where deleted files go. Never scanned, never a category. */
+  get trashFolder(): string {
+    return this.config.trashFolder;
+  }
+
+  isTrashPath(relPath: string): boolean {
+    return toPosix(relPath).split('/')[0].toLowerCase() === this.config.trashFolder.toLowerCase();
+  }
+
   rootPath(root: string): string {
     const path = this.config.roots[root];
     if (!path) throw new NotFoundException(`Unknown media root "${root}"`);
@@ -53,7 +62,10 @@ export class LibraryService {
     if (root !== this.config.libraryRoot) {
       return { category: null, subcategory: null, primaryTag: null, depth: 0, tooDeep: false, inbox: true };
     }
-    return placementFor(relPath, { inboxFolders: this.config.inboxFolders, unsortedFolder: this.config.unsortedFolder });
+    return placementFor(relPath, {
+      inboxFolders: [...this.config.inboxFolders, this.config.trashFolder],
+      unsortedFolder: this.config.unsortedFolder,
+    });
   }
 
   /** Throws unless MEDIA_MODE=rw. Every write path must call this first. */

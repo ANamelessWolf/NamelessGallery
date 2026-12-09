@@ -60,6 +60,7 @@ Every write is a **preview unless `dryRun=false`** is sent. Previews work with `
 | GET | `/operations` | `?limit, before` | History, newest first, with step counts and `canUndo` |
 | GET | `/operations/:id` | | Steps with status, moves and metadata before/after |
 | POST | `/operations/:id/undo?dryRun=` | | Reverse plan; `200 { operationId, plan }` |
+| POST | `/media/delete?dryRun=` | `{ ids }` | Delete = move to `TRASH_FOLDER` at the top of the file's root, keeping its path (`_Trash/Trips/a.jpg`). The file is hidden everywhere; undo moves it back. `200 { operationId, plan }` |
 | POST | `/media/:id/edit?dryRun=` | `{ crop?: { x, y, width, height }, resize?: { percent } \| { longSide } \| { width } \| { height } }` | Photo editor. Crop values are fractions (0–1) of the displayed (oriented) photo. Creates `name_edit.jpg` next to the original. `200 { operationId, plan }` |
 
 Plan: `{ kind, summary, writable, counts { total, moves, metadata, skipped }, warnings[], items[] }`; each item has `mediaId, name, from {root,path}, to {root,path} | null, metadata { before, after } | null, skipped, warnings[]`. `operationId` is `null` for previews and when nothing would change.

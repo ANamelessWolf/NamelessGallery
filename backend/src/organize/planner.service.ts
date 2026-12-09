@@ -218,6 +218,41 @@ export class PlannerService {
     return { root: target.root, path };
   }
 
+  /**
+   * Delete = move to the trash folder at the top of the file's root, keeping
+   * its path (e.g. "_Trash/Camera/Trips/IMG_1.jpg"). The file disappears from
+   * the gallery and the operation can be undone; emptying the trash is done
+   * by hand in Explorer.
+   */
+  async planDelete(ids: string[]): Promise<Plan> {
+    const docs = await this.loadMedia(ids);
+    const taken = new Set<string>();
+    const items: PlanItem[] = [];
+    for (const doc of docs) {
+      const item: PlanItem = {
+        mediaId: String(doc._id),
+        name: doc.name,
+        type: doc.type,
+        from: { root: doc.root, path: doc.path },
+        to: null,
+        metadata: null,
+        skipped: null,
+        warnings: [],
+        hash: doc.hash,
+      };
+      items.push(item);
+      if (this.library.isTrashPath(doc.path)) item.skipped = 'Already in the trash';
+      else if (doc.missing) item.skipped = 'File is missing from disk';
+      else item.to = await this.freeTarget({ root: doc.root, path: `${this.library.trashFolder}/${doc.path}` }, taken, item);
+    }
+    return this.finish({
+      kind: 'delete',
+      summary: `Delete ${docs.length === 1 ? docs[0].name : `${docs.length} files`} (move to ${this.library.trashFolder})`,
+      request: { ids: docs.map((d) => String(d._id)) },
+      items,
+    });
+  }
+
   /** Editor: crop and/or resize a photo into a new JPEG next to it. */
   async planEdit(id: string, edit: EditRequest): Promise<Plan> {
     const [doc] = await this.loadMedia([id]);
@@ -288,7 +323,7 @@ export class PlannerService {
         restores: step.hash,
       };
       items.push(item);
-      if (!doc || doc.missing) {
+      if (!doc || (doc.missing && !this.library.isTrashPath(doc.path))) {
         item.skipped = 'File is no longer in the library';
         continue;
       }

@@ -124,7 +124,7 @@ export class OperationRunnerService {
   private async runStep(step: OperationStep): Promise<void> {
     step.applied = [];
     const doc = await this.media.findById(step.mediaId).lean();
-    if (!doc || doc.missing) throw new Error('File is no longer in the library');
+    if (!doc || (doc.missing && !this.library.isTrashPath(doc.path))) throw new Error('File is no longer in the library');
     if (step.remove) return this.removeCreated(step, doc);
     if (step.edit && step.created) return this.createEdit(step, doc);
     if (step.move && (doc.root !== step.move.root || doc.path !== step.move.fromPath)) {

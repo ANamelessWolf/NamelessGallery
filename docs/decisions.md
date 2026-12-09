@@ -27,3 +27,4 @@
 
 - **People and Google contacts:** contacts come from the Android phone (which syncs them with Google), not from the Google People API, so the server needs no Google Cloud project or stored Google token. A person without a contact is just a name.
 - **Contact renamed in Google:** only flagged (`renamed`); the new name is written into the photos only when the user confirms the rename (preview + undo).
+- **Delete moves to a trash folder:** `TRASH_FOLDER` (default `_Trash`) at the top of each root, so every delete can be undone like any other operation. Nothing erases files; the user empties the folder in Explorer.

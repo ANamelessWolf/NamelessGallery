@@ -14,6 +14,7 @@ import '../core/session.dart';
 import '../widgets/thumb.dart';
 import 'edit_details_screen.dart';
 import 'photo_editor_screen.dart';
+import '../widgets/plan_flow.dart';
 
 class ViewerArgs {
   ViewerArgs(this.items, this.index, {this.loadMore});
@@ -117,6 +118,31 @@ class _ViewerScreenState extends State<ViewerScreen> {
     }
   }
 
+  Future<void> _delete(MediaItem m) async {
+    final api = context.read<ApiClient>();
+    final op = await previewAndApply(
+      context,
+      title: 'Delete ${m.isVideo ? 'video' : 'photo'}?',
+      applyLabel: 'Delete',
+      destructive: true,
+      note: 'It is moved to the trash folder of the library, not erased. '
+          'You can undo it in the web app (Organize → History).',
+      request: (dryRun) => api.deleteMedia([m.id], dryRun: dryRun),
+    );
+    if (op == null || !op.ok || !mounted) return;
+    setState(() {
+      _items.removeWhere((e) => e.id == m.id);
+      _zoomed = false;
+      if (_index >= _items.length) _index = _items.length - 1;
+    });
+    if (_items.isEmpty) {
+      context.pop();
+      return;
+    }
+    if (_pages.hasClients) _pages.jumpToPage(_index);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Moved to the trash')));
+  }
+
   /// Fetches the item again after an edit (tags, folder and path may have changed).
   Future<void> _reload(MediaItem m) async {
     try {
@@ -150,6 +176,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 if (!m.isVideo && m.width != null && m.height != null)
                   IconButton(tooltip: 'Crop / resize', icon: const Icon(Icons.crop), onPressed: () => _editPhoto(m)),
                 IconButton(tooltip: 'Details', icon: const Icon(Icons.info_outline), onPressed: () => _showInfo(m)),
+                IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(m)),
               ],
             )
           : null,
