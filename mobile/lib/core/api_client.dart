@@ -196,6 +196,23 @@ class ApiClient {
     mediaChanges.value = change;
   }
 
+  /// Bumped when the #NSFW / #Private switches change: open lists reload.
+  final visibilityVersion = ValueNotifier<int>(0);
+
+  /// Which hidden tags are shown. Saved on the server, so every app uses the same choice.
+  Future<PrivacySettings> privacy() =>
+      _call(() => _dio.get('/settings'), (d) => PrivacySettings.fromJson(d as Map<String, dynamic>));
+
+  Future<PrivacySettings> setPrivacy({bool? showNsfw, bool? showPrivate}) async {
+    final v = await _call(
+      () => _dio.patch('/settings', data: {'showNsfw': ?showNsfw, 'showPrivate': ?showPrivate}),
+      (d) => PrivacySettings.fromJson(d as Map<String, dynamic>),
+    );
+    groupEdited();
+    visibilityVersion.value++;
+    return v;
+  }
+
   /// After a group edit or delete: suggestions and names are read again.
   void groupEdited() {
     _suggestions.clear();

@@ -41,6 +41,7 @@ export class FeedService {
     const cursor = decodeCursor<FeedCursor>(input.cursor);
     // The period is fixed for the whole session, like the bucket boundaries.
     const extra = period ? periodFilter(period, cursor?.now ?? Date.now(), timeZone) : null;
+    const hidden = await this.settings.hiddenMediaFilter();
 
     const query: BucketQuery<Media & { _id: unknown }> = async (bucket, range, limit, now) => {
       const { from, to } = bucketRange(bucket, now);
@@ -56,7 +57,7 @@ export class FeedService {
       if (bucket === 'older') filter.$or = [{ takenAt }, { takenAt: null }];
       else filter.takenAt = takenAt;
       return this.media
-        .find(extra ? { $and: [filter, extra] } : filter)
+        .find({ $and: [filter, hidden, ...(extra ? [extra] : [])] })
         .sort({ shuffleKey: 1, _id: 1 })
         .limit(limit)
         .lean();

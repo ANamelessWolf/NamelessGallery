@@ -109,6 +109,10 @@ export interface UserSettings {
   feedMode: 'mixed' | 'chronological';
   feedWeights: { recent: number; year: number; older: number };
   editMode: 'copy';
+  /** Files tagged #NSFW are hidden everywhere unless this is on. */
+  showNsfw: boolean;
+  /** Files tagged #Private are hidden everywhere unless this is on. */
+  showPrivate: boolean;
 }
 
 export interface ScanReport {

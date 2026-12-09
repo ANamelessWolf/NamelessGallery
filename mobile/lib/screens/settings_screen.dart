@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
+import '../core/models.dart';
 import '../core/session.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -22,6 +23,8 @@ class SettingsScreen extends StatelessWidget {
             title: const Text('Server'),
             subtitle: Text(session.server ?? '—'),
           ),
+          const _PrivacyTiles(),
+          const Divider(),
           ListTile(
             leading: const Icon(Icons.people_outline),
             title: const Text('People'),
@@ -76,6 +79,79 @@ class SettingsScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The #NSFW and #Private switches. Saved on the server: the web app and every device share them.
+class _PrivacyTiles extends StatefulWidget {
+  const _PrivacyTiles();
+
+  @override
+  State<_PrivacyTiles> createState() => _PrivacyTilesState();
+}
+
+class _PrivacyTilesState extends State<_PrivacyTiles> {
+  late final ApiClient _api = context.read<ApiClient>();
+  PrivacySettings? _value;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _api.privacy().then(
+      (v) => mounted ? setState(() => _value = v) : null,
+      onError: (Object e) => mounted ? setState(() => _error = '$e') : null,
+    );
+  }
+
+  Future<void> _set({bool? showNsfw, bool? showPrivate}) async {
+    setState(() => _saving = true);
+    try {
+      final v = await _api.setPrivacy(showNsfw: showNsfw, showPrivate: showPrivate);
+      if (mounted) setState(() => _value = v);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _value;
+    if (v == null) {
+      return ListTile(
+        leading: const Icon(Icons.visibility_off_outlined),
+        title: const Text('Hidden tags'),
+        subtitle: Text(_error ?? 'Loading…'),
+      );
+    }
+    return Column(
+      children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.eighteen_up_rating_outlined),
+          title: const Text('Show #NSFW'),
+          subtitle: const Text('Off: files tagged #NSFW are hidden everywhere'),
+          value: v.showNsfw,
+          onChanged: _saving ? null : (on) => _set(showNsfw: on),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.lock_outline),
+          title: const Text('Show #Private'),
+          subtitle: const Text('Off: files tagged #Private are hidden everywhere'),
+          value: v.showPrivate,
+          onChanged: _saving ? null : (on) => _set(showPrivate: on),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(72, 0, 16, 8),
+          child: Text(
+            'A file with both tags shows only when both are on. Shared with the web app and other devices.',
+            style: TextStyle(fontSize: 12),
+          ),
+        ),
+      ],
     );
   }
 }

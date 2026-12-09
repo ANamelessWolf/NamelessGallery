@@ -60,16 +60,21 @@ class _FeedScreenState extends State<FeedScreen> with RemovesChangedMedia {
 
   void _changed() => setState(() {});
 
+  /// Bumped when #NSFW / #Private visibility changes in Settings.
+  late final ValueNotifier<int> _visibility = context.read<ApiClient>().visibilityVersion;
+
   @override
   void initState() {
     super.initState();
     _list.loadMore();
     homePressed.addListener(_toTop);
+    _visibility.addListener(_refresh);
   }
 
   @override
   void dispose() {
     homePressed.removeListener(_toTop);
+    _visibility.removeListener(_refresh);
     _scroll.dispose();
     _list.dispose();
     super.dispose();

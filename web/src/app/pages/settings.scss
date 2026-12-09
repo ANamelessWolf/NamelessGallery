@@ -17,6 +17,13 @@ section {
   flex-wrap: wrap;
   gap: 10px;
 }
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+  color: inherit;
+}
 .weights input {
   width: 90px;
 }

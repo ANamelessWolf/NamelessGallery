@@ -22,6 +22,24 @@
   </section>
 
   <section class="card">
+    <h2>Hidden tags</h2>
+    <p class="muted small">
+      Files with these tags are left out of the feed, profiles, search and map unless their switch is on. A file with
+      both tags shows only when both are on. Shared with the Android app.
+    </p>
+    @if (settings(); as s) {
+      <label class="check">
+        <input type="checkbox" [checked]="s.showNsfw" (change)="setPrivacy({ showNsfw: $any($event.target).checked })" />
+        Show #NSFW
+      </label>
+      <label class="check">
+        <input type="checkbox" [checked]="s.showPrivate" (change)="setPrivacy({ showPrivate: $any($event.target).checked })" />
+        Show #Private
+      </label>
+    }
+  </section>
+
+  <section class="card">
     <h2>Devices</h2>
     <p class="muted small">Pair the Android app: create a device and scan the QR code from the app's setup screen.</p>
     <div class="row">

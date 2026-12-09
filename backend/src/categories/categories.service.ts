@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, type PipelineStage } from 'mongoose';
 import { Media } from '../database/schemas/media.schema.js';
 import { LibraryService } from '../library/library.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { NO_SUBCATEGORY } from '../media/media-query.js';
 import { toMediaDto, type MediaDto } from '../media/media.dto.js';
 
@@ -55,15 +56,22 @@ export class CategoriesService {
   constructor(
     @InjectModel(Media.name) private readonly media: Model<Media>,
     private readonly library: LibraryService,
+    private readonly settings: SettingsService,
   ) {}
 
-  private baseMatch() {
-    return { missing: false, root: this.library.libraryRoot, category: { $ne: null } };
+  /** Files a profile shows: present, in the library root, in a category, not hidden (#NSFW, #Private). */
+  private async baseMatch() {
+    return {
+      missing: false,
+      root: this.library.libraryRoot,
+      category: { $ne: null },
+      ...(await this.settings.hiddenMediaFilter()),
+    };
   }
 
   async list(): Promise<CategorySummary[]> {
     const pipeline: PipelineStage[] = [
-      { $match: this.baseMatch() },
+      { $match: await this.baseMatch() },
       { $sort: { favorite: -1, takenAt: -1 } },
       {
         $group: {
@@ -91,7 +99,7 @@ export class CategoriesService {
   }
 
   async profile(name: string): Promise<{ category: CategorySummary; subcategories: SubcategorySummary[] } & NameFilters> {
-    const match = { ...this.baseMatch(), category: name };
+    const match = { ...(await this.baseMatch()), category: name };
     const [summary] = (await this.list()).filter((c) => c.name === name);
     if (!summary) throw new NotFoundException('Category not found');
 
@@ -126,8 +134,8 @@ export class CategoriesService {
   }
 
   /** Name filters for one highlight: `sub` is a subcategory or "__none__" (files directly in the category). */
-  filters(category: string, sub: string): Promise<NameFilters> {
-    return this.names({ ...this.baseMatch(), category, subcategory: sub === NO_SUBCATEGORY ? null : sub });
+  async filters(category: string, sub: string): Promise<NameFilters> {
+    return this.names({ ...(await this.baseMatch()), category, subcategory: sub === NO_SUBCATEGORY ? null : sub });
   }
 
   private async names(match: Record<string, unknown>): Promise<NameFilters> {
@@ -146,7 +154,7 @@ export class CategoriesService {
   }
 
   async suggestions(category: string, subcategory: string | null): Promise<FolderSuggestions> {
-    const match = { ...this.baseMatch(), category };
+    const match = { ...(await this.baseMatch()), category };
     const count = (field: '$tags' | '$people' | '$characters' | '$subcategory' | '$primaryTag', extra: Record<string, unknown>, limit = SUGGESTION_LIMIT + 1) =>
       this.media.aggregate<{ _id: string; count: number }>([
         { $match: { ...match, ...extra } },

@@ -10,6 +10,7 @@ import type { AppConfig } from '../config/env.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { Tag, type AnilistInfo } from '../database/schemas/tag.schema.js';
 import { isTagUsed } from '../common/tag-usage.js';
+import { SettingsService } from '../settings/settings.service.js';
 import {
   ANILIST_URL,
   BY_ID_QUERY,
@@ -52,13 +53,15 @@ export class CharactersService {
     @InjectModel(Tag.name) private readonly tags: Model<Tag>,
     @InjectModel(Media.name) private readonly media: Model<Media>,
     @InjectConfig() private readonly config: AppConfig,
+    private readonly settings: SettingsService,
   ) {}
 
   async list(): Promise<CharacterDto[]> {
+    const hidden = await this.settings.hiddenMediaFilter();
     const [docs, rows] = await Promise.all([
       this.tags.find({ kind: 'character' }).lean(),
       this.media.aggregate<{ _id: string; n: number }>([
-        { $match: { missing: false } },
+        { $match: { missing: false, ...hidden } },
         { $unwind: '$characters' },
         { $group: { _id: { $toLower: '$characters' }, n: { $sum: 1 } } },
       ]),

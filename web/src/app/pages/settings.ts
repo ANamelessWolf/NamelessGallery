@@ -70,6 +70,11 @@ export class Settings {
     });
   }
 
+  /** The #NSFW / #Private switches are saved right away (the app and other devices share them). */
+  setPrivacy(update: Pick<Partial<UserSettings>, 'showNsfw' | 'showPrivate'>): void {
+    this.api.updateSettings(update).subscribe((next) => this.settings.set(next));
+  }
+
   patch(update: Partial<UserSettings>): void {
     const s = this.settings();
     if (s) this.settings.set({ ...s, ...update });

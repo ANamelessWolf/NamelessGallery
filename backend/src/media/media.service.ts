@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types, type QueryFilter } from 'mongoose';
+import { SettingsService } from '../settings/settings.service.js';
 import { copyIds, type CopyCandidate } from './duplicates.js';
 import { decodeCursor, encodeCursor } from '../common/cursor.js';
 import { Media } from '../database/schemas/media.schema.js';
@@ -16,14 +17,15 @@ export class MediaService {
     @InjectModel(Media.name) private readonly media: Model<Media>,
     @InjectModel(Tag.name) private readonly tags: Model<Tag>,
     @InjectConfig() private readonly config: AppConfig,
+    private readonly settings: SettingsService,
   ) {}
 
   /** `extra` adds conditions that are not query parameters (feed periods). */
   async search(query: MediaQuery, extra?: QueryFilter<Media>): Promise<Page<MediaDto>> {
     const base = buildMediaFilter(query);
-    const conditions = [base, ...(extra ? [extra] : [])];
+    const conditions = [base, await this.settings.hiddenMediaFilter(), ...(extra ? [extra] : [])];
     if (query.duplicates) conditions.push({ _id: { $in: [...(await this.allCopies())].map((id) => new Types.ObjectId(id)) } });
-    const filter = conditions.length > 1 ? { $and: conditions } : base;
+    const filter = { $and: conditions };
     const cursor = decodeCursor<DateCursor>(query.cursor);
     const finalFilter = cursor ? { $and: [filter, afterDateCursor(cursor)] } : filter;
     const docs = await this.media
@@ -92,21 +94,22 @@ export class MediaService {
     people: Array<{ name: string; count: number }>;
     characters: Array<{ name: string; count: number }>;
   }> {
+    const visible = { missing: false, ...(await this.settings.hiddenMediaFilter()) };
     const [topics, people, characters, kinds] = await Promise.all([
       this.media.aggregate<{ _id: string; count: number }>([
-        { $match: { missing: false } },
+        { $match: visible },
         { $unwind: '$tags' },
         { $group: { _id: '$tags', count: { $sum: 1 } } },
         { $sort: { count: -1, _id: 1 } },
       ]),
       this.media.aggregate<{ _id: string; count: number }>([
-        { $match: { missing: false } },
+        { $match: visible },
         { $unwind: '$people' },
         { $group: { _id: '$people', count: { $sum: 1 } } },
         { $sort: { count: -1, _id: 1 } },
       ]),
       this.media.aggregate<{ _id: string; count: number }>([
-        { $match: { missing: false } },
+        { $match: visible },
         { $unwind: '$characters' },
         { $group: { _id: '$characters', count: { $sum: 1 } } },
         { $sort: { count: -1, _id: 1 } },

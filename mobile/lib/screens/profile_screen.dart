@@ -103,10 +103,12 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
   void initState() {
     super.initState();
     _list.loadMore();
+    _api.visibilityVersion.addListener(groupEdited);
   }
 
   @override
   void dispose() {
+    _api.visibilityVersion.removeListener(groupEdited);
     _list.dispose();
     super.dispose();
   }

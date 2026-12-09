@@ -45,8 +45,17 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
     characters: widget.initialCharacters,
   );
   late final PagedController<MediaItem> _list = PagedController(_fetch)..addListener(() => setState(() {}));
-  late final Future<List<CategorySummary>> _categories = _api.categories();
-  late final Future<TagLists> _tags = _api.tags();
+  late Future<List<CategorySummary>> _categories = _api.categories();
+  late Future<TagLists> _tags = _api.tags();
+
+  /// #NSFW / #Private visibility changed in Settings: names and results are read again.
+  void _visibilityChanged() {
+    setState(() {
+      _categories = _api.categories();
+      _tags = _api.tags();
+    });
+    if (!_filters.isEmpty) _list.reset();
+  }
 
   Future<PageResult<MediaItem>> _fetch(String? cursor) => _api.media(_filters, cursor: cursor);
 
@@ -54,6 +63,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
   void initState() {
     super.initState();
     if (!_filters.isEmpty) _list.loadMore();
+    _api.visibilityVersion.addListener(_visibilityChanged);
   }
 
   @override
@@ -68,6 +78,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
 
   @override
   void dispose() {
+    _api.visibilityVersion.removeListener(_visibilityChanged);
     _text.dispose();
     _list.dispose();
     super.dispose();

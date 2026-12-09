@@ -16,6 +16,20 @@ class ProfilesScreen extends StatefulWidget {
 
 class _ProfilesScreenState extends State<ProfilesScreen> {
   late Future<List<CategorySummary>> _future = context.read<ApiClient>().categories();
+  /// Bumped when #NSFW / #Private visibility changes in Settings.
+  late final ValueNotifier<int> _visibility = context.read<ApiClient>().visibilityVersion;
+
+  @override
+  void initState() {
+    super.initState();
+    _visibility.addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    _visibility.removeListener(_refresh);
+    super.dispose();
+  }
 
   Future<void> _refresh() async {
     final f = context.read<ApiClient>().categories();

@@ -79,6 +79,13 @@ void main() {
     expect(m.duplicate, isFalse);
   });
 
+  test('privacy settings default to hidden', () {
+    final p = PrivacySettings.fromJson({'feedMode': 'mixed'});
+    expect(p.showNsfw, isFalse);
+    expect(p.showPrivate, isFalse);
+    expect(PrivacySettings.fromJson({'showNsfw': true, 'showPrivate': false}).showNsfw, isTrue);
+  });
+
   test('grid columns per width', () {
     expect(gridColumns(390), 3);
     expect(gridColumns(700), 4);

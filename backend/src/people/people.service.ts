@@ -6,6 +6,7 @@ import { Contact } from '../database/schemas/contact.schema.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { Tag } from '../database/schemas/tag.schema.js';
 import { isTagUsed } from '../common/tag-usage.js';
+import { SettingsService } from '../settings/settings.service.js';
 import {
   autoLinks,
   toContactDtos,
@@ -28,6 +29,7 @@ export class PeopleService {
     @InjectModel(Tag.name) private readonly tags: Model<Tag>,
     @InjectModel(Contact.name) private readonly contacts: Model<Contact>,
     @InjectModel(Media.name) private readonly media: Model<Media>,
+    private readonly settings: SettingsService,
   ) {}
 
   private async people(): Promise<PersonRecord[]> {
@@ -41,11 +43,12 @@ export class PeopleService {
   }
 
   async list(): Promise<PersonDto[]> {
+    const hidden = await this.settings.hiddenMediaFilter();
     const [people, contacts, rows] = await Promise.all([
       this.people(),
       this.contactRecords(),
       this.media.aggregate<{ _id: string; n: number }>([
-        { $match: { missing: false } },
+        { $match: { missing: false, ...hidden } },
         { $unwind: '$people' },
         { $group: { _id: { $toLower: '$people' }, n: { $sum: 1 } } },
       ]),

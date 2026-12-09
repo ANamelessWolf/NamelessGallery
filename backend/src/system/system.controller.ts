@@ -21,6 +21,8 @@ const settingsPatchSchema = z
   .object({
     feedMode: z.enum(['mixed', 'chronological']),
     feedWeights: feedWeightsSchema,
+    showNsfw: z.boolean(),
+    showPrivate: z.boolean(),
   })
   .partial();
 

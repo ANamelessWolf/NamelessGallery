@@ -4,6 +4,7 @@ import { Model, type PipelineStage } from 'mongoose';
 import { Media } from '../database/schemas/media.schema.js';
 import { toMediaDto, type MediaDto } from '../media/media.dto.js';
 import { buildMediaFilter, type MediaQuery } from '../media/media-query.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { cellSizeForZoom } from './map-grid.js';
 
 export interface MapCluster {
@@ -21,12 +22,19 @@ const MAX_CLUSTERS = 2000;
 
 @Injectable()
 export class MapService {
-  constructor(@InjectModel(Media.name) private readonly media: Model<Media>) {}
+  constructor(
+    @InjectModel(Media.name) private readonly media: Model<Media>,
+    private readonly settings: SettingsService,
+  ) {}
 
   async clusters(query: Omit<MediaQuery, 'cursor' | 'limit'>, zoom: number): Promise<{ cellSize: number; clusters: MapCluster[] }> {
     const cell = cellSizeForZoom(zoom);
     const pipeline: PipelineStage[] = [
-      { $match: { $and: [buildMediaFilter(query), { location: { $ne: null } }] } },
+      {
+        $match: {
+          $and: [buildMediaFilter(query), await this.settings.hiddenMediaFilter(), { location: { $ne: null } }],
+        },
+      },
       {
         $set: {
           _lng: { $arrayElemAt: ['$location.coordinates', 0] },

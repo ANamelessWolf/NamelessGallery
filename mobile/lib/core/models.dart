@@ -199,6 +199,16 @@ class NameFilters {
   final List<NameCount> characters;
 }
 
+/// Files tagged #NSFW or #Private are left out of every list unless their switch is on.
+/// A file with both tags needs both switches.
+class PrivacySettings {
+  PrivacySettings({required this.showNsfw, required this.showPrivate});
+  factory PrivacySettings.fromJson(Map<String, dynamic> j) =>
+      PrivacySettings(showNsfw: j['showNsfw'] as bool? ?? false, showPrivate: j['showPrivate'] as bool? ?? false);
+  final bool showNsfw;
+  final bool showPrivate;
+}
+
 class CategoryProfile {
   CategoryProfile({
     required this.category,

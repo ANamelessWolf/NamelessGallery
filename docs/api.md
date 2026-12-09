@@ -43,7 +43,7 @@ URLs in DTOs are relative to the server and include a content-hash version, so c
 | --- | --- | --- | --- |
 | POST | `/library/scan` | `{ force?, roots? }` | The "Sync" button. `202`; repeated clicks join the queued scan |
 | GET | `/library/status` | | Counts, queue sizes, scan state, last scan report, `publicUrls` (from `PUBLIC_URLS`, defaults for the pairing QR) |
-| GET | `/settings` | | `{ feedMode, feedWeights, editMode }` |
+| GET | `/settings` | | `{ feedMode, feedWeights, editMode, showNsfw, showPrivate }`. `showNsfw` / `showPrivate` (default `false`): files tagged `NSFW` / `Private` (any case) are left out of `/media`, the feed, the map, profiles, highlights, people, characters and `/media/tags` unless their switch is on; a file with both tags needs both. Organize, stats and `/media/:id` are not filtered |
 | PATCH | `/settings` | partial of the above | |
 | GET | `/health` | | Public |
 

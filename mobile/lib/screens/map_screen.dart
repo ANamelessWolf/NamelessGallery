@@ -35,8 +35,25 @@ class _MapScreenState extends State<MapScreen> {
   bool _loading = false;
   String? _error;
 
+  /// Bumped when #NSFW / #Private visibility changes in Settings.
+  late final ValueNotifier<int> _visibility = context.read<ApiClient>().visibilityVersion;
+
+  /// Set once the map has a camera; clusters can be loaded from then on.
+  bool _ready = false;
+
+  void _visibilityChanged() {
+    if (_ready) _schedule();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _visibility.addListener(_visibilityChanged);
+  }
+
   @override
   void dispose() {
+    _visibility.removeListener(_visibilityChanged);
     _debounce?.cancel();
     super.dispose();
   }
@@ -113,7 +130,10 @@ class _MapScreenState extends State<MapScreen> {
               initialZoom: 2.5,
               minZoom: 2,
               maxZoom: 19,
-              onMapReady: _load,
+              onMapReady: () {
+                _ready = true;
+                _load();
+              },
               onPositionChanged: (_, hasGesture) => _schedule(),
             ),
             children: [

@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Model } from 'mongoose';
 import type { Media } from '../database/schemas/media.schema.js';
 import type { LibraryService } from '../library/library.service.js';
+import type { SettingsService } from '../settings/settings.service.js';
 import { CategoriesService } from './categories.service.js';
 
 // The schema's decorators need emitted metadata, which Vitest does not produce.
 vi.mock('../database/schemas/media.schema.js', () => ({ Media: class {} }));
 vi.mock('../library/library.service.js', () => ({ LibraryService: class {} }));
+vi.mock('../database/schemas/setting.schema.js', () => ({ Setting: class {} }));
 
 function service() {
   const aggregate = vi.fn(async (pipeline: Array<Record<string, unknown>>) => {
@@ -15,7 +17,8 @@ function service() {
   });
   const media = { aggregate } as unknown as Model<Media>;
   const library = { libraryRoot: '/library' } as LibraryService;
-  return { svc: new CategoriesService(media, library), aggregate };
+  const settings = { hiddenMediaFilter: async () => ({}) } as unknown as SettingsService;
+  return { svc: new CategoriesService(media, library, settings), aggregate };
 }
 
 describe('CategoriesService.filters', () => {
