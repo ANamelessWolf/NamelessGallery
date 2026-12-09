@@ -8,6 +8,7 @@
     "build:api": "docker compose --profile app build api && docker compose --profile app up -d --no-deps api",
     "scan": "docker compose exec -T worker node dist/cli.js sync",
     "scan:full": "docker compose exec -T worker node dist/cli.js sync --force",
+    "normalize": "docker compose exec -T worker node dist/cli.js normalize",
     "mobile:apk": "cd mobile && flutter pub get && flutter build apk --release",
     "clean:build": "docker compose --profile app down --remove-orphans && docker compose --profile app build --no-cache --pull && docker compose --profile app up -d --force-recreate"
   }

@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { cropPixels, editSchema, editedName, orientedSize, outputSize } from './edit-geometry.js';
 
 describe('edit geometry', () => {

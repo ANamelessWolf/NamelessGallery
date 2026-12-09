@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { isAnilistImage, toAnilistCharacter, TtlCache } from './anilist.js';
 
 describe('AniList mapping', () => {

@@ -48,6 +48,33 @@ Library rules applied by the planner:
 - Folders deeper than three levels are never flattened unless the request moves those files explicitly.
 - Formats ExifTool cannot write (AVI, MKV, WebM) can still be moved; their metadata changes are skipped with a warning.
 
+## File names
+
+A file that **moves** (bulk edit with `placement` or `primaryTag`, import) gets a normalized name. Edits that leave a file in its folder keep its name, and so do delete, undo and the photo editor.
+
+```
+ddmmyyyy[_Subcategory][_Who]_nnn.ext      e.g. 14112023_FullMetalAlchemist_EdwardElric_001.jpg
+```
+
+- `ddmmyyyy`: capture date in the photo's own time zone (`takenAtOffset`, else the server's `TZ`), after the edit is applied.
+- `Subcategory`: the second folder level of the destination; omitted when there is none.
+- `Who`: the first person, else the first character; omitted when there is neither.
+- Parts keep only letters and digits: accents are removed (`París` → `Paris`), spaces and symbols dropped (`Full Metal Alchemist` → `FullMetalAlchemist`).
+- `nnn`: always three digits, the first free index for that name and extension in the destination folder (on disk and in the same plan). A photo and a video can share an index (`_001.jpg`, `_001.mp4`), which keeps Live Photo pairs together.
+- The extension keeps its original case.
+
+The code is `backend/src/organize/file-naming.ts`.
+
+### Normalizing an existing folder
+
+```bash
+npm run normalize -- "C:\Users\me\OneDrive\Imágenes\Anime\Full Metal Alchemist"            # preview
+npm run normalize -- "C:\Users\me\OneDrive\Imágenes\Anime\Full Metal Alchemist" --apply    # rename
+npm run normalize -- "Anime/Full Metal Alchemist" --apply                                   # root-relative path, --root Main by default
+```
+
+It runs `node dist/cli.js normalize <folder> [--apply] [--root <name>]` in the worker container. The folder is a Windows path under one of `MEDIA_HOST_PATHS` or a path relative to a root; subfolders are included. Files are renamed in place, oldest first; files that already follow the pattern are skipped, so running it again does nothing. With `--apply` it is a normal `rename` operation: it needs `MEDIA_MODE=rw`, it shows in Organize → History and can be undone there. Only the name changes, so the Windows creation date and the content are kept. Run `npm run scan` first if files were added in Explorer, since only indexed files are renamed.
+
 ## Sources and import
 
 Sources come from the configuration: each inbox folder of the library root (`INBOX_FOLDERS`, e.g. `Camera Roll`) and each other root (e.g. `Videos`, `Secondary`). Per source the user sets:

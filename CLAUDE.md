@@ -25,6 +25,7 @@ Root: `docker-compose.yml` (+ `docker-compose.dev.yml`), `.env.example`, `backen
 - Develop and test against the synthetic sample library (`node backend/scripts/make-sample-library.mjs` → `sample-library/`). Never run write tests on the real library.
 - `MEDIA_MODE=ro` mounts media read-only. Every write path must call `LibraryService.assertWritable()`.
 - Never overwrite: free names get a ` (n)` suffix (`common/safe-fs.ts`).
+- A file that moves gets a normalized name, `ddmmyyyy[_Subcategory][_Who]_001.ext` (`organize/file-naming.ts`); files that stay keep their name.
 - Moves across volumes: copy, verify SHA-256, then delete (`safeMove`).
 - Every write operation has a `dryRun` preview and is recorded in `operations` so it can be undone.
 - Scanning never modifies files (writing metadata makes OneDrive re-upload them).
@@ -54,6 +55,7 @@ docker compose --profile app up -d --build
 npm run build        # from the root: rebuild with cache, recreate only what changed (mongo/redis untouched)
 npm run build:api    # same, API + web only: the worker keeps scanning
 npm run scan         # from the root: queue a scan in the worker and wait for its report (scan:full re-reads metadata)
+npm run normalize -- "<folder>" [--apply]   # from the root: rename a folder's files to ddmmyyyy_Sub_Who_001.ext (preview without --apply)
 npm run clean:build   # from the root: down, rebuild images without cache, recreate containers (volumes are kept)
 ```
 

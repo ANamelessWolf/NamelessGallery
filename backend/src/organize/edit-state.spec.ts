@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { applyChanges, changesSchema, metadataDiff, wallTime, type EditableState } from './edit-state.js';
 import { tagsToWrite } from './metadata-writer.js';
 

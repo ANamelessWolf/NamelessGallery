@@ -5,12 +5,21 @@
  *   node dist/cli.js scan [--force] [--root Main]
  *   node dist/cli.js thumbs --missing | --all
  *   node dist/cli.js report
+ *   node dist/cli.js normalize <folder> [--apply] [--root Main]
+ *       rename the files of a folder to ddmmyyyy_Subcategory_Person_001.ext;
+ *       <folder> is a Windows path under MEDIA_HOST_PATHS or a root-relative path.
+ *       Without --apply it only prints the preview.
  */
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { posix } from 'node:path';
 import { getModelToken } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
+import { APP_CONFIG } from './config/config.module.js';
+import type { AppConfig } from './config/env.js';
 import { Media } from './database/schemas/media.schema.js';
+import { Operation } from './database/schemas/operation.schema.js';
+import { PlannerService } from './organize/planner.service.js';
 import { MediaProcessingService } from './jobs/media-processing.service.js';
 import { runPool, SCAN_REPORT_KEY, ScannerService, type ScanReport } from './library/scanner.service.js';
 import { JobsService } from './queue/jobs.service.js';
@@ -27,13 +36,16 @@ async function main(argv: string[]) {
     return i >= 0 ? args[i + 1] : undefined;
   };
 
-  if (!command || !['sync', 'scan', 'thumbs', 'report'].includes(command)) {
-    console.log('Usage: cli.js sync [--force] | scan [--force] [--root <name>] | thumbs --missing|--all | report');
+  if (!command || !['sync', 'scan', 'thumbs', 'report', 'normalize'].includes(command)) {
+    console.log(
+      'Usage: cli.js sync [--force] | scan [--force] [--root <name>] | thumbs --missing|--all | report\n' +
+        '       cli.js normalize <folder> [--apply] [--root <name>]',
+    );
     process.exitCode = 2;
     return;
   }
 
-  const app = await NestFactory.createApplicationContext(WorkerCoreModule, { logger: ['log', 'warn', 'error'] });
+  const app = await NestFactory.createApplicationContext(WorkerCoreModule, { logger: command === 'normalize' ? ['warn', 'error'] : ['log', 'warn', 'error'] });
   try {
     if (command === 'sync') {
       await sync(app.get(JobsService), app.get(SettingsService), flag('force'));
@@ -61,6 +73,11 @@ async function main(argv: string[]) {
         if (++done % 25 === 0) logger.log(`${done}/${ids.length}`);
       });
       console.log(JSON.stringify(totals));
+    } else if (command === 'normalize') {
+      const folder = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--root');
+      if (folder === undefined) throw new Error('Pass the folder to normalize');
+      const target = resolveFolder(app.get<AppConfig>(APP_CONFIG), folder, option('root'));
+      await normalize(app.get(PlannerService), app.get<Model<Operation>>(getModelToken(Operation.name)), target, flag('apply'));
     } else {
       console.log(JSON.stringify(await app.get(SettingsService).get(SCAN_REPORT_KEY), null, 2));
     }
@@ -111,6 +128,60 @@ async function sync(jobs: JobsService, settings: SettingsService, force: boolean
       2,
     ),
   );
+}
+
+/**
+ * Turns a Windows path under one of MEDIA_HOST_PATHS, or a root-relative
+ * path ("Anime/Full Metal Alchemist"), into root + folder.
+ */
+function resolveFolder(config: AppConfig, input: string, rootOption: string | undefined): { root: string; folder: string } {
+  const slashes = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
+  const wanted = slashes(input.trim());
+  for (const [root, host] of Object.entries(config.hostPaths)) {
+    if (!host || (rootOption && root !== rootOption)) continue;
+    const prefix = slashes(host);
+    const lower = wanted.toLowerCase();
+    if (lower === prefix.toLowerCase()) return { root, folder: '' };
+    if (lower.startsWith(`${prefix.toLowerCase()}/`)) return { root, folder: wanted.slice(prefix.length + 1) };
+  }
+  if (/^[a-z]:\//i.test(wanted)) throw new Error(`${input} is not under any library folder (MEDIA_HOST_PATHS)`);
+  const root = rootOption ?? Object.keys(config.roots)[0];
+  if (!root || !config.roots[root]) throw new Error(`Unknown root "${rootOption}"`);
+  return { root, folder: wanted.replace(/^\/+/, '') };
+}
+
+/** Prints the rename preview and, with --apply, runs it as an undoable operation. */
+async function normalize(
+  planner: PlannerService,
+  operations: Model<Operation>,
+  target: { root: string; folder: string },
+  apply: boolean,
+) {
+  const plan = await planner.planNormalize(target.root, target.folder);
+  for (const item of plan.items) {
+    if (item.to) console.log(`${item.from.path}\n  -> ${posix.basename(item.to.path)}`);
+  }
+  const skipped: Record<string, number> = {};
+  for (const item of plan.items) if (item.skipped) skipped[item.skipped] = (skipped[item.skipped] ?? 0) + 1;
+  console.log(JSON.stringify({ summary: plan.summary, renames: plan.counts.moves, skipped, warnings: plan.warnings }, null, 2));
+  if (!apply) {
+    console.log('Preview only: pass --apply to rename.');
+    return;
+  }
+  if (!plan.counts.moves) return;
+  const { operationId } = await planner.execute(plan);
+  if (!operationId) return;
+  console.log(`Operation ${operationId} queued; waiting for the worker...`);
+  let op = await operations.findById(operationId).lean();
+  while (op && ['pending', 'running'].includes(op.status)) {
+    await sleep(1000);
+    op = await operations.findById(operationId).lean();
+  }
+  const steps: Record<string, number> = {};
+  for (const step of op?.steps ?? []) steps[step.status] = (steps[step.status] ?? 0) + 1;
+  console.log(JSON.stringify({ operationId, status: op?.status, steps, error: op?.error ?? null }, null, 2));
+  for (const step of op?.steps ?? []) if (step.error) console.log(`${step.name}: ${step.error}`);
+  if (op?.status !== 'done') process.exitCode = 1;
 }
 
 main(process.argv.slice(2)).catch((err) => {

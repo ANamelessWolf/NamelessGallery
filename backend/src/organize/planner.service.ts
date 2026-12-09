@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { posix } from 'node:path';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { folderFor, validateFolderName } from '../common/library-path.js';
-import { uniquePath } from '../common/safe-fs.js';
+import { exists, uniquePath } from '../common/safe-fs.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { Operation, type OperationKind, type OperationStep } from '../database/schemas/operation.schema.js';
 import { Tag } from '../database/schemas/tag.schema.js';
@@ -19,6 +19,7 @@ import {
 import { canWriteMetadata } from './metadata-writer.js';
 import { cropPixels, editedName, outputSize, type EditRequest } from './edit-geometry.js';
 import { isHeic } from '../common/media-types.js';
+import { freeNormalizedPath, hasNormalizedName, normalizedBase } from './file-naming.js';
 
 export const MAX_PLAN_ITEMS = 5000;
 
@@ -189,7 +190,8 @@ export class PlannerService {
 
       if (placementRequested || options.forceMove) {
         const target = this.targetFor(doc, after, Boolean(changes.placement));
-        if (target) item.to = await this.freeTarget(target, taken, item);
+        // A moved file gets a normalized name (see file-naming.ts).
+        if (target) item.to = await this.normalizedTarget(doc, after, target, taken);
       }
       if (!item.to && !item.metadata) item.skipped = 'Nothing to change';
     }
@@ -206,6 +208,68 @@ export class PlannerService {
     const currentFolder = posix.dirname(doc.path) === '.' ? '' : posix.dirname(doc.path);
     if (root === doc.root && folder === currentFolder) return null;
     return { root, path: folder ? `${folder}/${doc.name}` : doc.name };
+  }
+
+  /**
+   * Same folder as `target`, with the normalized name and the first free
+   * index (on disk and in this plan).
+   */
+  private async normalizedTarget(
+    doc: Media,
+    state: EditableState,
+    target: { root: string; path: string },
+    taken: Set<string>,
+  ): Promise<{ root: string; path: string }> {
+    const folder = posix.dirname(target.path) === '.' ? '' : posix.dirname(target.path);
+    const base = normalizedBase(state);
+    const ext = posix.extname(doc.name);
+    const current = this.library.absPath(doc.root, doc.path);
+    const path = await freeNormalizedPath(folder, base, ext, async (p) => {
+      const abs = this.library.absPath(target.root, p);
+      if (taken.has(abs)) return true;
+      return abs !== current && (await exists(abs));
+    });
+    taken.add(this.library.absPath(target.root, path));
+    return { root: target.root, path };
+  }
+
+  /**
+   * Renames the files of a folder (and its subfolders) to the normalized
+   * name, in place, oldest first. Files that already follow it are skipped.
+   */
+  async planNormalize(root: string, folder: string): Promise<Plan> {
+    const clean = folder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const filter: Record<string, unknown> = { root, missing: false };
+    if (clean) filter.path = { $regex: `^${escapeRegex(clean)}/` };
+    const docs = (await this.media.find(filter).sort({ takenAt: 1, _id: 1 }).limit(MAX_PLAN_ITEMS + 1).lean()) as MediaLean[];
+    if (docs.length > MAX_PLAN_ITEMS) throw new BadRequestException(`More than ${MAX_PLAN_ITEMS} files; normalize a smaller folder`);
+    if (!docs.length) throw new NotFoundException(`No indexed files in ${root}/${clean}`);
+    const taken = new Set<string>();
+    const items: PlanItem[] = [];
+    for (const doc of docs) {
+      const item: PlanItem = {
+        mediaId: String(doc._id),
+        name: doc.name,
+        type: doc.type,
+        from: { root: doc.root, path: doc.path },
+        to: null,
+        metadata: null,
+        skipped: null,
+        warnings: [],
+        hash: doc.hash,
+      };
+      items.push(item);
+      const state = stateOf(doc);
+      if (this.library.isTrashPath(doc.path)) item.skipped = 'In the trash';
+      else if (hasNormalizedName(doc.name, normalizedBase(state))) item.skipped = 'Already normalized';
+      else item.to = await this.normalizedTarget(doc, state, { root: doc.root, path: doc.path }, taken);
+    }
+    return this.finish({
+      kind: 'rename',
+      summary: `Normalize names in ${root}/${clean || '(root)'}`,
+      request: { root, folder: clean },
+      items,
+    });
   }
 
   /** Predicts the " (n)" suffix the move will get. */

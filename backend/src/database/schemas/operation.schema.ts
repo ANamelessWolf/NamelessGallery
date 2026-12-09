@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument } from 'mongoose';
 
-export type OperationKind = 'import' | 'bulk-edit' | 'edit' | 'delete' | 'undo';
+export type OperationKind = 'import' | 'bulk-edit' | 'edit' | 'delete' | 'rename' | 'undo';
 export type OperationStatus = 'pending' | 'running' | 'done' | 'partial' | 'failed' | 'undone' | 'partially-undone';
 
 /** One reversible step. Steps are undone in reverse order. */
@@ -38,7 +38,7 @@ export interface OperationStep {
 
 @Schema({ collection: 'operations', timestamps: true })
 export class Operation {
-  @Prop({ required: true, enum: ['import', 'bulk-edit', 'edit', 'delete', 'undo'] }) kind!: OperationKind;
+  @Prop({ required: true, enum: ['import', 'bulk-edit', 'edit', 'delete', 'rename', 'undo'] }) kind!: OperationKind;
   @Prop({ required: true, default: 'pending' }) status!: OperationStatus;
   /** Short human readable summary, e.g. "Import 12 files from Camera Roll". */
   @Prop({ required: true }) summary!: string;
