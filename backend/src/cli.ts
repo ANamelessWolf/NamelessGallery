@@ -9,6 +9,9 @@
  *       rename the files of a folder to ddmmyyyy_Subcategory_Person_001.ext;
  *       <folder> is a Windows path under MEDIA_HOST_PATHS or a root-relative path.
  *       Without --apply it only prints the preview.
+ *   node dist/cli.js set-dates [--apply] [--from OneDrive]
+ *       write capture dates (JSON on stdin, see scripts/onedrive-dates.mjs) into
+ *       files whose only date is their modification time.
  */
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -19,7 +22,7 @@ import { APP_CONFIG } from './config/config.module.js';
 import type { AppConfig } from './config/env.js';
 import { Media } from './database/schemas/media.schema.js';
 import { Operation } from './database/schemas/operation.schema.js';
-import { PlannerService } from './organize/planner.service.js';
+import { PlannerService, type Plan } from './organize/planner.service.js';
 import { MediaProcessingService } from './jobs/media-processing.service.js';
 import { runPool, SCAN_REPORT_KEY, ScannerService, type ScanReport } from './library/scanner.service.js';
 import { JobsService } from './queue/jobs.service.js';
@@ -36,16 +39,17 @@ async function main(argv: string[]) {
     return i >= 0 ? args[i + 1] : undefined;
   };
 
-  if (!command || !['sync', 'scan', 'thumbs', 'report', 'normalize'].includes(command)) {
+  if (!command || !['sync', 'scan', 'thumbs', 'report', 'normalize', 'set-dates'].includes(command)) {
     console.log(
       'Usage: cli.js sync [--force] | scan [--force] [--root <name>] | thumbs --missing|--all | report\n' +
-        '       cli.js normalize <folder> [--apply] [--root <name>]',
+        '       cli.js normalize <folder> [--apply] [--root <name>]\n' +
+        '       cli.js set-dates [--apply] [--from <label>]   (JSON on stdin)',
     );
     process.exitCode = 2;
     return;
   }
 
-  const app = await NestFactory.createApplicationContext(WorkerCoreModule, { logger: command === 'normalize' ? ['warn', 'error'] : ['log', 'warn', 'error'] });
+  const app = await NestFactory.createApplicationContext(WorkerCoreModule, { logger: ['normalize', 'set-dates'].includes(command) ? ['warn', 'error'] : ['log', 'warn', 'error'] });
   try {
     if (command === 'sync') {
       await sync(app.get(JobsService), app.get(SettingsService), flag('force'));
@@ -73,6 +77,10 @@ async function main(argv: string[]) {
         if (++done % 25 === 0) logger.log(`${done}/${ids.length}`);
       });
       console.log(JSON.stringify(totals));
+    } else if (command === 'set-dates') {
+      const config = app.get<AppConfig>(APP_CONFIG);
+      const operations = app.get<Model<Operation>>(getModelToken(Operation.name));
+      await setDates(config, app.get(PlannerService), operations, option('from') ?? 'Windows', flag('apply'));
     } else if (command === 'normalize') {
       const folder = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--root');
       if (folder === undefined) throw new Error('Pass the folder to normalize');
@@ -169,6 +177,55 @@ async function normalize(
     return;
   }
   if (!plan.counts.moves) return;
+  await runPlan(planner, operations, plan);
+}
+
+/**
+ * Writes capture dates read on Windows (scripts/onedrive-dates.mjs) into files
+ * whose date only comes from their modification time. Input on stdin: JSON
+ * [{ path: "C:\...\a.jpg", local: "2023-11-14T04:03:40", offset: "-06:00" }].
+ */
+async function setDates(
+  config: AppConfig,
+  planner: PlannerService,
+  operations: Model<Operation>,
+  label: string,
+  apply: boolean,
+) {
+  const input = JSON.parse(await readStdin()) as Array<{ path: string; local: string; offset: string }>;
+  const entries = input.map((e) => {
+    const { root, folder } = resolveFolder(config, e.path, undefined);
+    return { root, path: folder, local: e.local, offset: e.offset };
+  });
+  if (!entries.length) {
+    console.log('No dates to set.');
+    return;
+  }
+  const plan = await planner.planDates(entries, label);
+  const byPath = new Map(entries.map((e) => [`${e.root}/${e.path}`, e]));
+  for (const item of plan.items) {
+    const e = byPath.get(`${item.from.root}/${item.from.path}`);
+    if (!item.skipped && e) console.log(`${item.from.path}\n  date: ${e.local}${e.offset}`);
+  }
+  const skipped: Record<string, number> = {};
+  for (const item of plan.items) if (item.skipped) skipped[item.skipped] = (skipped[item.skipped] ?? 0) + 1;
+  console.log(JSON.stringify({ summary: plan.summary, dates: plan.counts.metadata, skipped, warnings: plan.warnings }, null, 2));
+  if (!apply) {
+    console.log('Preview only: pass --apply to write the dates.');
+    return;
+  }
+  if (!plan.counts.metadata) return;
+  await runPlan(planner, operations, plan);
+}
+
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/** Queues a plan as an operation and waits for the worker to finish it. */
+async function runPlan(planner: PlannerService, operations: Model<Operation>, plan: Plan) {
   const { operationId } = await planner.execute(plan);
   if (!operationId) return;
   console.log(`Operation ${operationId} queued; waiting for the worker...`);

@@ -75,6 +75,19 @@ npm run normalize -- "Anime/Full Metal Alchemist" --apply                       
 
 It runs `node dist/cli.js normalize <folder> [--apply] [--root <name>]` in the worker container. The folder is a Windows path under one of `MEDIA_HOST_PATHS` or a path relative to a root; subfolders are included. Files are renamed in place, oldest first; files that already follow the pattern are skipped, so running it again does nothing. With `--apply` it is a normal `rename` operation: it needs `MEDIA_MODE=rw`, it shows in Organize → History and can be undone there. Only the name changes, so the Windows creation date and the content are kept. Run `npm run scan` first if files were added in Explorer, since only indexed files are renamed.
 
+## Files without a capture date
+
+Downloaded images (Pinterest, Tumblr…) often have no date inside. The scanner then uses the modification time (`takenAtSource: 'mtime'`), which every metadata write resets to now. So when a write goes to such a file, the planner also writes its current date into `DateTimeOriginal` (the preview shows it as a date change). From then on the date belongs to the file.
+
+OneDrive keeps its own "Date taken" for these photos in the cloud. Explorer shows it, but it is not in the file, so the server (Linux, in Docker) cannot read it. To copy it into the files:
+
+```bash
+npm run onedrive-dates -- "C:\Users\me\OneDrive\Imágenes\Anime"            # preview
+npm run onedrive-dates -- "C:\Users\me\OneDrive\Imágenes\Anime" --apply    # write the dates
+```
+
+Windows only. `scripts/onedrive-dates.ps1` reads the date Windows reports for each photo of the folder and its subfolders (read-only; files outside OneDrive without a date give none). The worker's `set-dates` command then writes it only into files whose date comes from the modification time; files with a date of their own are skipped. With `--apply` it is one undoable operation. Run it before `npm run normalize` so the names get the real date.
+
 ## Sources and import
 
 Sources come from the configuration: each inbox folder of the library root (`INBOX_FOLDERS`, e.g. `Camera Roll`) and each other root (e.g. `Videos`, `Secondary`). Per source the user sets:

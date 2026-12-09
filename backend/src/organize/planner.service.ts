@@ -132,6 +132,50 @@ export class PlannerService {
     });
   }
 
+  /**
+   * Writes a capture date into files that have none (their date comes from
+   * the modification time), e.g. the "Date taken" OneDrive keeps in the cloud.
+   * Files with a date of their own are left alone.
+   */
+  async planDates(entries: Array<{ root: string; path: string; local: string; offset: string }>, label: string): Promise<Plan> {
+    if (entries.length > MAX_PLAN_ITEMS) throw new BadRequestException(`At most ${MAX_PLAN_ITEMS} files per operation`);
+    const docs = (await this.media
+      .find({ $or: entries.map((e) => ({ root: e.root, path: e.path })) })
+      .lean()) as MediaLean[];
+    const byPath = new Map(docs.map((d) => [`${d.root}/${d.path}`, d]));
+    const items: PlanItem[] = [];
+    for (const entry of entries) {
+      const doc = byPath.get(`${entry.root}/${entry.path}`);
+      if (!doc) continue;
+      if (doc.takenAtSource !== 'mtime') {
+        items.push(this.skippedItem(doc, `Keeps its own date (${doc.takenAtSource ?? 'none'})`));
+        continue;
+      }
+      items.push(...(await this.planItems([doc], { takenAt: { local: entry.local, offset: entry.offset } }, {})));
+    }
+    if (!items.length) throw new NotFoundException('None of these files is indexed; run a scan first');
+    return this.finish({
+      kind: 'bulk-edit',
+      summary: `Set the capture date of ${items.filter((i) => !i.skipped).length} file(s) from ${label}`,
+      request: { dates: entries.length, from: label },
+      items,
+    });
+  }
+
+  private skippedItem(doc: MediaLean, reason: string): PlanItem {
+    return {
+      mediaId: String(doc._id),
+      name: doc.name,
+      type: doc.type,
+      from: { root: doc.root, path: doc.path },
+      to: null,
+      metadata: null,
+      skipped: reason,
+      warnings: [],
+      hash: doc.hash,
+    };
+  }
+
   /** Moves files from a source (inbox folder or root) into the library. */
   async planImport(
     source: { name: string; root: string; folder: string },
@@ -183,6 +227,14 @@ export class PlannerService {
       item.warnings.push(...warnings);
 
       const diff = metadataDiff(before, after);
+      if (diff && diff.after.takenAt === undefined && after.takenAt && doc.takenAtSource === 'mtime') {
+        // The date came from the modification time, which this write resets:
+        // store it in the file so the photo keeps it.
+        diff.before.takenAt = null;
+        diff.before.takenAtOffset = null;
+        diff.after.takenAt = after.takenAt;
+        diff.after.takenAtOffset = after.takenAtOffset;
+      }
       if (diff) {
         if (canWriteMetadata(doc.path)) item.metadata = diff;
         else item.warnings.push('This format cannot store metadata; only the folder changes');
