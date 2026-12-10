@@ -12,7 +12,12 @@ import '../widgets/post_card.dart';
 import 'viewer_screen.dart';
 
 /// Feed filters: this week / this month (in any year) and this year.
-const feedPeriods = <(String?, String)>[(null, 'All'), ('week', 'This week'), ('month', 'This month'), ('year', 'This year')];
+const feedPeriods = <(String?, String)>[
+  (null, 'All'),
+  ('week', 'This week'),
+  ('month', 'This month'),
+  ('year', 'This year'),
+];
 
 /// Instagram-like feed: one post per item, shuffled by a session seed.
 class FeedScreen extends StatefulWidget {
@@ -50,6 +55,7 @@ class _FeedScreenState extends State<FeedScreen> with RemovesChangedMedia {
       _scroll.animateTo(0, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
     }
   }
+
   late final PagedController<MediaItem> _list = PagedController(_fetch)..addListener(_changed);
 
   Future<PageResult<MediaItem>> _fetch(String? cursor) async {
@@ -104,52 +110,60 @@ class _FeedScreenState extends State<FeedScreen> with RemovesChangedMedia {
         onRefresh: _refresh,
         child: NotificationListener<ScrollNotification>(
           onNotification: (n) => loadMoreOnScroll(n, _list.loadMore),
-          child: CustomScrollView(
-            controller: _scroll,
-            slivers: [
-              SliverToBoxAdapter(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                  child: Row(
-                    children: [
-                      for (final (value, label) in feedPeriods)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(label),
-                            selected: _period == value,
-                            onSelected: (_) => _setPeriod(value),
+          // The feed stops at its end: no stretch or bounce past the last post.
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+            child: CustomScrollView(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                    child: Row(
+                      children: [
+                        for (final (value, label) in feedPeriods)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(label),
+                              selected: _period == value,
+                              onSelected: (_) => _setPeriod(value),
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              SliverList.builder(
-                itemCount: _list.items.length,
-                itemBuilder: (context, i) => Center(
-                  child: SizedBox(
-                    width: maxWidth,
-                    child: PostCard(
-                      key: ValueKey(_list.items[i].id),
-                      media: _list.items[i],
-                      onOpen: () => _open(i),
-                      onChanged: (m) => _list.items[i] = m,
+                      ],
                     ),
                   ),
                 ),
-              ),
-              PagedFooter(
-                loading: _list.loading,
-                error: _list.error,
-                onRetry: _list.loadMore,
-                isEmpty: _list.items.isEmpty,
-                emptyText: _period != null
-                    ? 'No photos for this period.'
-                    : 'Nothing here yet. Press Sync in the web app or wait for the next scan.',
-              ),
-            ],
+                SliverList.builder(
+                  itemCount: _list.items.length,
+                  itemBuilder: (context, i) => Center(
+                    child: SizedBox(
+                      width: maxWidth,
+                      child: PostCard(
+                        key: ValueKey(_list.items[i].id),
+                        media: _list.items[i],
+                        onOpen: () => _open(i),
+                        onChanged: (m) => _list.items[i] = m,
+                      ),
+                    ),
+                  ),
+                ),
+                PagedFooter(
+                  loading: _list.loading,
+                  error: _list.error,
+                  onRetry: _list.loadMore,
+                  isEmpty: _list.items.isEmpty,
+                  emptyText: _period != null
+                      ? 'No photos for this period.'
+                      : 'Nothing here yet. Press Sync in the web app or wait for the next scan.',
+                ),
+                // A short gap of background after the last post.
+                if (_list.done && _list.items.isNotEmpty)
+                  SliverToBoxAdapter(child: SizedBox(height: 48 + MediaQuery.paddingOf(context).bottom)),
+              ],
+            ),
           ),
         ),
       ),
