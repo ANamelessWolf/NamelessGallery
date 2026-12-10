@@ -84,9 +84,10 @@ export class CategoriesService {
           subs: { $addToSet: '$subcategory' },
         },
       },
-      { $sort: { latestAt: -1 } },
     ];
     const rows = await this.media.aggregate(pipeline);
+    // Albums in alphabetical order, ignoring case and accents.
+    rows.sort((a, b) => String(a._id ?? '').localeCompare(String(b._id ?? ''), 'en', { sensitivity: 'base', numeric: true }));
     return rows.map((r) => ({
       name: r._id,
       count: r.count,
