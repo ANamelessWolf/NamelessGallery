@@ -472,6 +472,75 @@ class _InfoSheetState extends State<_InfoSheet> {
     api.copies(widget.media.id).then((c) {
       if (mounted) setState(() => _copies = c);
     }, onError: (_) {});
+    api
+        .exif(widget.media.id)
+        .then(
+          (rows) {
+            if (mounted) setState(() => _exif = rows);
+          },
+          onError: (Object e) {
+            if (mounted) setState(() => _exifError = '$e');
+          },
+        );
+  }
+
+  /// Every metadata tag of the file; null while loading.
+  List<({String name, String value})>? _exif;
+  String? _exifError;
+
+  Widget _exifSection(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final rows = _exif;
+    Widget body;
+    if (_exifError != null) {
+      body = Text('Could not read the metadata: $_exifError', style: TextStyle(color: scheme.error));
+    } else if (rows == null) {
+      body = const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    } else if (rows.isEmpty) {
+      body = Text('No metadata', style: TextStyle(color: scheme.outline));
+    } else {
+      final head = theme.textTheme.labelMedium?.copyWith(color: scheme.outline);
+      final small = theme.textTheme.bodySmall;
+      TableRow row(Widget a, Widget b, Color? color) => TableRow(
+        decoration: BoxDecoration(color: color),
+        children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), child: a),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), child: b),
+        ],
+      );
+      body = ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Table(
+          columnWidths: const {0: FlexColumnWidth(2), 1: FlexColumnWidth(3)},
+          border: TableBorder(
+            horizontalInside: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.4)),
+            verticalInside: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.4)),
+          ),
+          children: [
+            row(Text('Property', style: head), Text('Value', style: head), scheme.surfaceContainerHighest),
+            for (var i = 0; i < rows.length; i++)
+              row(
+                Text(rows[i].name, style: small?.copyWith(color: scheme.onSurfaceVariant)),
+                SelectableText(rows[i].value, style: small),
+                i.isOdd ? scheme.surfaceContainerHigh.withValues(alpha: 0.5) : null,
+              ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 32),
+        Text(rows == null ? 'Metadata' : 'Metadata (${rows.length})', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        body,
+      ],
+    );
   }
 
   /// Closes the sheet and opens one copy in a viewer of its own.
@@ -590,6 +659,7 @@ class _InfoSheetState extends State<_InfoSheet> {
         if (m.durationSec != null) _row('Duration', formatDuration(m.durationSec)),
         if (m.motionPhoto) _row('Motion photo', 'The original keeps the video'),
         if (_copies.isNotEmpty) _copiesSection(context, m),
+        _exifSection(context),
       ],
     );
   }

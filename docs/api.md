@@ -30,6 +30,7 @@ Android QR payload: `namelessgallery://pair?server=<url-encoded base URL>&token=
 | GET | `/media/tags` | | `{ topics, people, characters }` with counts (catalog people and characters also with 0) |
 | GET | `/media/:id` | | One item plus `duplicate` (see `/media`), `duplicates` count and `windowsPath` (from `MEDIA_HOST_PATHS`; `null` when unknown) |
 | GET | `/media/:id/copies` | | Other files with the same content: `{ items }`, each a media item plus `original` (the file the others are copies of; see `/media`). Original first, then by path. Files of hidden tags are left out |
+| GET | `/media/:id/exif` | | Every metadata tag ExifTool reads from the file (EXIF, XMP, IPTC, maker notes, file info): `{ items: [{ name, value }] }` in ExifTool's order, values as text (long ones cut at 500 characters). Read only |
 | GET | `/media/:id/thumb` | `size` (320, 640, 1600 — rounded up) | WebP. `404` while not generated (it is queued with priority) |
 | GET | `/media/:id/file` | | Original file. Supports `Range`. No converted copies are made (HEVC plays only where the browser or the phone supports it) |
 | GET | `/map` | `bbox`, `zoom` | Clusters `{ lat, lng, count, cover, placeName, bbox }` (phase 2) |

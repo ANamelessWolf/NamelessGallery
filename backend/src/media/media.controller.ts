@@ -4,8 +4,10 @@ import { z } from 'zod';
 import { mimeTypeOf } from '../common/media-types.js';
 import { exists } from '../common/safe-fs.js';
 import { LibraryService } from '../library/library.service.js';
+import { MetadataService } from '../metadata/metadata.service.js';
 import { JobsService } from '../queue/jobs.service.js';
 import { closestThumbSize, ThumbsService } from '../thumbs/thumbs.service.js';
+import { exifTable } from './exif-table.js';
 import { sendFile } from './file-streaming.js';
 import { mediaQuerySchema, type MediaQuery } from './media-query.js';
 import { MediaService } from './media.service.js';
@@ -19,6 +21,7 @@ export class MediaController {
     private readonly library: LibraryService,
     private readonly thumbs: ThumbsService,
     private readonly jobs: JobsService,
+    private readonly metadata: MetadataService,
   ) {}
 
   @Get()
@@ -40,6 +43,15 @@ export class MediaController {
   @Get(':id/copies')
   copies(@Param('id') id: string) {
     return this.media.copies(id);
+  }
+
+  /** Every metadata tag ExifTool reads from the file, as property / value rows. Read only. */
+  @Get(':id/exif')
+  async exif(@Param('id') id: string) {
+    const doc = await this.media.findDoc(id);
+    if (doc.missing) throw new NotFoundException('File is missing from disk');
+    const raw = await this.metadata.readRaw(this.library.absPath(doc.root, doc.path));
+    return { items: exifTable(raw) };
   }
 
   @Get(':id/thumb')

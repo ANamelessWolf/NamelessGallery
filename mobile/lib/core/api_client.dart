@@ -283,6 +283,15 @@ class ApiClient {
     ],
   );
 
+  /// Every metadata tag of the file (EXIF, XMP, IPTC, file info), in ExifTool's order.
+  Future<List<({String name, String value})>> exif(String id) => _call(
+    () => _dio.get('/media/$id/exif'),
+    (d) => [
+      for (final e in (d as Map<String, dynamic>)['items'] as List<dynamic>)
+        if (e is Map<String, dynamic>) (name: '${e['name']}', value: '${e['value']}'),
+    ],
+  );
+
   Future<List<MapCluster>> mapClusters(List<double> bbox, int zoom) => _call(
     () => _dio.get('/map', queryParameters: {'bbox': bbox.join(','), 'zoom': zoom}),
     (d) => ((d as Map<String, dynamic>)['clusters'] as List<dynamic>)
