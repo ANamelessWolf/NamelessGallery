@@ -40,6 +40,40 @@ export class OperationRunnerService {
     private readonly editor: PhotoEditorService,
   ) {}
 
+  /**
+   * Called when the worker starts: an operation still marked running was cut
+   * off by a restart, and run() never picks it up again. Its remaining steps
+   * are marked failed so it closes as partial (or failed) and can be undone.
+   * The first of them may have been half written: its message says so.
+   */
+  /** Set on shutdown: the file being written is finished, no new one is started. */
+  private stopping = false;
+
+  onModuleDestroy(): void {
+    this.stopping = true;
+  }
+
+  async recoverInterrupted(): Promise<void> {
+    const ops = await this.operations.find({ status: 'running' });
+    for (const op of ops) {
+      let first = true;
+      for (const step of op.steps) {
+        if (step.status !== 'pending') continue;
+        step.status = 'failed';
+        step.error = first
+          ? 'Interrupted: the worker stopped while this file was being changed. Check the file before trying again.'
+          : 'Not run: the worker stopped before this file.';
+        first = false;
+      }
+      const done = op.steps.filter((s) => s.status === 'done').length;
+      const status: OperationStatus =
+        done === op.steps.length ? 'done' : done === 0 && !op.steps.some((s) => s.applied?.length) ? 'failed' : 'partial';
+      await this.operations.updateOne({ _id: op._id }, { $set: { steps: op.steps, status } });
+      await this.finishUndo(op.undoOf, status, String(op._id));
+      this.logger.warn(`Operation ${String(op._id)} was interrupted by a restart: marked ${status} (${done}/${op.steps.length})`);
+    }
+  }
+
   async run(operationId: string): Promise<OperationStatus> {
     const op = await this.operations.findById(operationId);
     if (!op) throw new Error(`Operation ${operationId} not found`);
@@ -61,6 +95,12 @@ export class OperationRunnerService {
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i];
       if (step.status !== 'pending') continue;
+      if (this.stopping) {
+        step.status = 'failed';
+        step.error = 'Not run: the worker was stopping.';
+        await this.operations.updateOne({ _id: op._id }, { $set: { [`steps.${i}`]: step } });
+        continue;
+      }
       try {
         await this.runStep(step);
         step.status = 'done';
@@ -202,7 +242,7 @@ export class OperationRunnerService {
   private async writeTags(abs: string, tags: WriteTags, dateChanged: boolean): Promise<void> {
     const args = { writeArgs: ['-overwrite_original_in_place'] };
     try {
-      await this.metadata.exiftool.write(abs, tags as never, args);
+      await this.metadata.writer.write(abs, tags as never, args);
     } catch (error) {
       const rest = withoutExifTags(tags);
       if (!isDamagedExifError(error) || Object.keys(rest).length === Object.keys(tags).length) throw error;
@@ -210,7 +250,7 @@ export class OperationRunnerService {
       const problem = exifFallbackProblem(tags, current, dateChanged);
       if (problem) throw new Error(`The file's EXIF block is damaged: ${problem}`);
       this.logger.warn(`Damaged EXIF in ${abs}: wrote XMP and IPTC only`);
-      await this.metadata.exiftool.write(abs, rest as never, args);
+      await this.metadata.writer.write(abs, rest as never, args);
     }
   }
 

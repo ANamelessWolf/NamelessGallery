@@ -22,6 +22,8 @@ For each file the worker:
 
 A failing step does not stop the others. The operation ends as `done`, `partial` or `failed`; steps that were half applied (metadata written, move failed) are recorded so they can still be undone.
 
+Writing in place rewrites the whole file: a large video can take minutes, so metadata writes have their own ExifTool process with a 30 min limit. Stopping the worker lets it finish the file it is writing (`stop_grace_period: 10m`) and fails the steps it had not started. If it is killed anyway, it marks the operation `partial` when it starts again: the step that was running says "Interrupted… Check the file", since that file may be half written. A leftover `<file>_exiftool_tmp` next to it is ExifTool's complete copy.
+
 ## Change request
 
 `PATCH /api/media/bulk?dryRun=true` with `{ ids, changes }`. Every field is optional:
@@ -115,6 +117,7 @@ Sources come from the configuration: each inbox folder of the library root (`INB
 - `sharp` processes the pixels (orientation baked in, JPEG quality 92, 4:4:4, ICC profile kept), then ExifTool copies every tag from the original and sets `Orientation = 1`, the EXIF dimensions and a new embedded thumbnail.
 - Motion photos: the copy is a still photo (motion photo tags are dropped); the original keeps its video.
 - HEIC is decoded with libheif; the copy is a JPEG.
+- DNG is edited from its embedded JPEG preview; the copy is a JPEG.
 - Undoing an edit deletes the copy, and only while it is unchanged (same hash).
 
 ## Delete

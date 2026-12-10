@@ -4,7 +4,6 @@ import { copyFile, link, mkdtemp, rm, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import sharp from 'sharp';
-import { isHeic } from '../common/media-types.js';
 import { uniquePath } from '../common/safe-fs.js';
 import { MetadataService } from '../metadata/metadata.service.js';
 import { ThumbsService } from '../thumbs/thumbs.service.js';
@@ -32,11 +31,7 @@ export class PhotoEditorService {
   async render(source: string, target: string, edit: EditRequest): Promise<{ path: string; width: number; height: number }> {
     const tmp = await mkdtemp(join(tmpdir(), 'ng-edit-'));
     try {
-      let input = source;
-      if (isHeic(source)) {
-        input = join(tmp, 'decoded.jpg');
-        await this.thumbs.decodeHeic(source, input);
-      }
+      const input = await this.thumbs.decodable(source, tmp);
       const meta = await sharp(input, { failOn: 'none', limitInputPixels: false }).metadata();
       if (!meta.width || !meta.height) throw new Error('Could not read the image size');
       const oriented = orientedSize(meta.width, meta.height, meta.orientation);

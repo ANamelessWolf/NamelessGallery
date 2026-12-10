@@ -162,7 +162,7 @@ Prompts/*
 empty/
 sample-library/
 data/
-thumbs/
+/thumbs/
 *.heic
 *.HEIC
 

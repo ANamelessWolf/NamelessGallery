@@ -17,6 +17,11 @@ export function isHeic(path: string): boolean {
   return ext === '.heic' || ext === '.heif';
 }
 
+/** Camera RAW files: decoded through their embedded JPEG preview. */
+export function isRaw(path: string): boolean {
+  return extname(path).toLowerCase() === '.dng';
+}
+
 const MIME: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',

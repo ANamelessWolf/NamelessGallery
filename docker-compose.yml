@@ -86,7 +86,10 @@ services:
     profiles: ["app"]
     image: nameless-gallery:local
     restart: unless-stopped
-    command: ["npm", "run", "start:worker"]
+    # node directly, so tini hands it SIGTERM; it finishes the file it is
+    # writing before stopping (a large video can take minutes).
+    command: ["node", "dist/main.worker.js"]
+    stop_grace_period: 10m
     environment:
       <<: *app-env
     volumes:

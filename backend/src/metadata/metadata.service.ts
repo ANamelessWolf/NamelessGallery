@@ -27,6 +27,13 @@ export class MetadataService implements OnModuleDestroy {
     });
   }
 
+  /**
+   * ExifTool for writes into the library. Rewriting a large video in place
+   * takes minutes, and a task that times out is abandoned while ExifTool keeps
+   * writing: the step would read as failed with the file half rewritten.
+   */
+  readonly writer = new ExifTool({ maxProcs: 1, taskTimeoutMillis: 30 * 60_000 });
+
   async readRaw(path: string): Promise<RawTags> {
     return (await this.exiftool.read(path)) as unknown as RawTags;
   }
@@ -40,6 +47,6 @@ export class MetadataService implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.exiftool.end();
+    await Promise.all([this.exiftool.end(), this.writer.end()]);
   }
 }
