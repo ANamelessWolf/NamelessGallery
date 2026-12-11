@@ -23,6 +23,8 @@ On first run the app asks for a server:
 - **QR code**: in the web app open Settings → Devices → Create device and show QR, then scan it.
 - **Manual**: enter the server address (e.g. `192.168.1.10:3000`) and the `PAIRING_SECRET`.
 
+Settings → Server lists the addresses of the server (e.g. local network and Tailscale): tap one to switch, or add, edit and remove them. They are ways to reach the same server, so they share the device token; the app checks an address before switching to it.
+
 The device token is stored with `flutter_secure_storage`. Plain HTTP is accepted only for private, link-local, Tailscale (`100.64.0.0/10`, `*.ts.net`) and `.local` addresses; anything else must be HTTPS.
 
 From the Android emulator the host machine is `10.0.2.2` (e.g. `10.0.2.2:3080`).

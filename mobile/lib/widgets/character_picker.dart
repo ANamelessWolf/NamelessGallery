@@ -32,6 +32,7 @@ class CharacterAvatar extends StatelessWidget {
     final remote = url.startsWith('http');
     return CachedNetworkImage(
       imageUrl: remote ? url : session.resolve(url),
+      cacheKey: url,
       httpHeaders: remote ? null : session.authHeaders,
       imageBuilder: (_, image) => CircleAvatar(radius: radius, backgroundImage: image),
       placeholder: (_, _) => fallback,

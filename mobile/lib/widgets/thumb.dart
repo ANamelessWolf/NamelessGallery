@@ -38,6 +38,8 @@ class MediaThumb extends StatelessWidget {
       children: [
         CachedNetworkImage(
           imageUrl: session.resolve(_path()),
+          // By path: every address of the server shares the cached image.
+          cacheKey: _path(),
           httpHeaders: session.authHeaders,
           fit: fit,
           fadeInDuration: const Duration(milliseconds: 150),

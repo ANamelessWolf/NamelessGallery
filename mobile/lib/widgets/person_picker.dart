@@ -28,6 +28,7 @@ class PersonAvatar extends StatelessWidget {
     final session = context.read<Session>();
     return CachedNetworkImage(
       imageUrl: session.resolve(ApiClient.avatarUrl(contactId!, avatarHash!)),
+      cacheKey: ApiClient.avatarUrl(contactId!, avatarHash!),
       httpHeaders: session.authHeaders,
       imageBuilder: (_, image) => CircleAvatar(radius: radius, backgroundImage: image),
       placeholder: (_, _) => fallback,

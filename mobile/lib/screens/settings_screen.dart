@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../core/api_client.dart';
 import '../core/models.dart';
 import '../core/session.dart';
+import '../widgets/server_picker.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -18,12 +19,9 @@ class SettingsScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         children: [
-          ListTile(
-            leading: const Icon(Icons.dns_outlined),
-            title: const Text('Server'),
-            subtitle: Text(session.server ?? '—'),
-          ),
-          const _PrivacyTiles(),
+          const ServerTile(),
+          // Loaded again through the new address when it changes.
+          _PrivacyTiles(key: ValueKey(session.server)),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.people_outline),
@@ -85,7 +83,7 @@ class SettingsScreen extends StatelessWidget {
 
 /// The #NSFW and #Private switches. Saved on the server: the web app and every device share them.
 class _PrivacyTiles extends StatefulWidget {
-  const _PrivacyTiles();
+  const _PrivacyTiles({super.key});
 
   @override
   State<_PrivacyTiles> createState() => _PrivacyTilesState();

@@ -42,6 +42,14 @@ bool isLocalHost(String host) {
       _inRange(ip, [100, 64, 0, 0], 10);
 }
 
+/// Default name of an address: the network it goes through, or its host.
+String serverNameFor(String url) {
+  final host = Uri.parse(url).host.toLowerCase();
+  final ip = _parseIpv4(host);
+  if (host.endsWith('.ts.net') || (ip != null && _inRange(ip, [100, 64, 0, 0], 10))) return 'Tailscale';
+  return isLocalHost(host) ? 'Local network' : host;
+}
+
 /// Normalizes user input ("192.168.1.5:3000" → "http://192.168.1.5:3000")
 /// and enforces the HTTP rule. Throws [ServerUrlException].
 String normalizeServerUrl(String input) {

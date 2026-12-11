@@ -268,7 +268,11 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
     final media = widget.media;
     edgeColorOf(
       '${media.id}:${media.thumbs.small}',
-      CachedNetworkImageProvider(session.resolve(media.thumbs.small), headers: session.authHeaders),
+      CachedNetworkImageProvider(
+        session.resolve(media.thumbs.small),
+        headers: session.authHeaders,
+        cacheKey: media.thumbs.small,
+      ),
     ).then((color) {
       if (mounted && color != null) setState(() => _background = color);
     });
@@ -333,7 +337,11 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
                         image: ResizeImage.resizeIfNeeded(
                           w == null ? null : math.min(w, 4096),
                           null,
-                          CachedNetworkImageProvider(session.resolve(media.fileUrl), headers: session.authHeaders),
+                          CachedNetworkImageProvider(
+                            session.resolve(media.fileUrl),
+                            headers: session.authHeaders,
+                            cacheKey: media.fileUrl,
+                          ),
                         ),
                         fit: BoxFit.contain,
                         gaplessPlayback: true,

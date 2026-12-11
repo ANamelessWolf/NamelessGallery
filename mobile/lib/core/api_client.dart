@@ -69,10 +69,16 @@ class ApiClient {
     );
   }
 
+  /// Switches to another saved address of the server and reloads the open screens.
+  Future<void> useServer(String url) async {
+    await session.use(url);
+    reloadScreens();
+  }
+
   /// Pairs with the server's pairing secret (manual setup) and returns the device token.
   Future<String> pair(String server, String secret, String deviceName) async {
     try {
-      final res = await Dio().post<Map<String, dynamic>>(
+      final res = await _direct().post<Map<String, dynamic>>(
         '$server/api/auth/pair',
         data: {'secret': secret, 'name': deviceName},
         options: Options(sendTimeout: const Duration(seconds: 8), receiveTimeout: const Duration(seconds: 8)),
@@ -94,18 +100,24 @@ class ApiClient {
   /// Checks a server + token pair before saving it.
   Future<String> verify(String server, String token) async {
     try {
-      final res = await Dio().get<Map<String, dynamic>>(
+      final res = await _direct().get<dynamic>(
         '$server/api/auth/me',
         options: Options(headers: {'Authorization': 'Bearer $token'}, receiveTimeout: const Duration(seconds: 8)),
       );
-      return res.data!['name'] as String;
+      if (res.data case {'name': final String name}) return name;
+      throw ApiException('This address is not a NamelessGallery server', statusCode: res.statusCode);
     } on DioException catch (e) {
-      throw ApiException(
-        e.response?.statusCode == 401 ? 'This device token is not valid' : 'Cannot reach the server',
-        statusCode: e.response?.statusCode,
-      );
+      final status = e.response?.statusCode;
+      throw ApiException(switch (status) {
+        null => 'Cannot reach the server',
+        401 => 'This device token is not valid',
+        _ => 'The server answered with an error ($status)',
+      }, statusCode: status);
     }
   }
+
+  /// For a server that is not the session's one (yet).
+  static Dio _direct() => Dio(BaseOptions(connectTimeout: const Duration(seconds: 8)));
 
   /// `period`: 'week' / 'month' (any year) or 'year' (this year); null = everything.
   Future<PageResult<MediaItem>> feed({String? seed, String? cursor, String? period, int limit = 24}) => _call(
@@ -198,6 +210,9 @@ class ApiClient {
 
   /// Bumped when the #NSFW / #Private switches change: open lists reload.
   final visibilityVersion = ValueNotifier<int>(0);
+
+  /// Makes the open screens load again.
+  void reloadScreens() => visibilityVersion.value++;
 
   /// Which hidden tags are shown. Saved on the server, so every app uses the same choice.
   Future<PrivacySettings> privacy() =>
