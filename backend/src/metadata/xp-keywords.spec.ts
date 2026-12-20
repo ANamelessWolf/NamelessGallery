@@ -11,6 +11,8 @@ describe('emoji in Windows keywords', () => {
   it('ignores the 16-bit copy of a tag the file has intact', () => {
     expect(tags({ Subject: [flag, 'Santiago'], Keywords: [flag, 'Santiago'], XPKeywords: `${cut};Santiago` })).toEqual([flag, 'Santiago']);
     expect(tags({ Subject: flag, XPKeywords: flag })).toEqual([flag]);
+    // An edit made meanwhile wrote it to the other fields.
+    expect(tags({ Subject: ['Valdivia', flag, cut], Keywords: [flag, cut], XPKeywords: cut })).toEqual(['Valdivia', flag]);
   });
 
   it('keeps every other Windows keyword', () => {
