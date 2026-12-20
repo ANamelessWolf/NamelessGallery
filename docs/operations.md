@@ -130,6 +130,19 @@ npm run similar:mark -- "C:\Users\me\OneDrive\Imágenes\Camera\Convoy"     # onl
 - The last three commands mark the worse versions (`similarTo` in the database, kept when files move): the app and the web show a **Similar** badge (and **Best** on the one to keep), a Similar filter in albums and the list of versions in the photo's information. With that filter "Select all" leaves the best ones out. The mark goes away when the best one is deleted.
 - Thumbnails are compared, so run `npm run scan` first if files were added. With `:apply` or `:merge` it is one undoable operation; running it again changes nothing, and `normalize` keeps the `_v2` names.
 
+## Metadata of an edited photo
+
+A photo sharpened or enhanced in another app usually loses its information, so it shows up as new. `copy-metadata` gives it all the metadata of the original:
+
+```bash
+npm run copy-metadata -- "C:\...\a.jpg" "C:\...\a_sharpened.jpg"          # preview: the original first, then the edited one
+npm run copy-metadata:apply -- "C:\...\a.jpg" "C:\...\a_sharpened.jpg"    # write
+```
+
+- The edited photo's EXIF, XMP and IPTC are replaced with the original's: date, camera, location, people, characters, tags, description, rating. It also gets the original's modification date; Windows' creation date cannot be changed.
+- What describes the edited picture stays: pixels (checked after writing), size, orientation, color profile and content credentials (C2PA, "made with AI"). The embedded thumbnail is made again; motion photo tags are dropped.
+- The original is never modified. The untouched edited file is kept in `_Trash`, and undoing the operation puts it back exactly as it was.
+
 ## Sources and import
 
 Sources come from the configuration: each inbox folder of the library root (`INBOX_FOLDERS`, e.g. `Camera Roll`) and each other root (e.g. `Videos`, `Secondary`). Per source the user sets:

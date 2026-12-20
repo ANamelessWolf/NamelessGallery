@@ -47,6 +47,10 @@ export interface PlanItem {
   restores?: string;
   /** Editor: the copy to create at `to`. */
   edit?: NonNullable<OperationStep['edit']>;
+  /** Take every metadata tag of this other file. */
+  copyFrom?: NonNullable<OperationStep['copyFrom']>;
+  /** Undo of a metadata copy: the untouched file to put back. */
+  restoreFrom?: { root: string; path: string };
   /** Undo of an edit: the copy to delete. */
   remove?: { root: string; path: string };
 }
@@ -218,6 +222,32 @@ export class PlannerService {
       else if (!item.skipped) items[renamed] = { ...item, to: items[renamed].to };
     }
     return this.finish({ kind: changes.size ? 'bulk-edit' : 'rename', summary, request, items });
+  }
+
+  /** Gives a photo (an edited version) all the metadata of another one (the original). */
+  async planCopyMetadata(fromId: string, toId: string): Promise<Plan> {
+    if (fromId === toId) throw new BadRequestException('The original and the edited photo are the same file');
+    const [from, to] = await this.loadMedia([fromId, toId]);
+    for (const doc of [from, to]) {
+      if (doc.missing) throw new BadRequestException(`${doc.path} is not in the library`);
+      if (doc.type !== 'image') throw new BadRequestException(`${doc.name} is not a photo`);
+    }
+    if (!canWriteMetadata(to.path)) throw new BadRequestException(`${to.name}: this format cannot store metadata`);
+    const real = await correctedExtensionOf(this.library.absPath(to.root, to.path));
+    if (real) throw new BadRequestException(`${to.name} is really ${real.slice(1).toUpperCase()}: rename it to ${real} first`);
+    const item: PlanItem = {
+      mediaId: toId,
+      name: to.name,
+      type: to.type,
+      from: { root: to.root, path: to.path },
+      to: null,
+      metadata: null,
+      skipped: null,
+      warnings: [],
+      hash: to.hash,
+      copyFrom: { root: from.root, path: from.path, hash: from.hash },
+    };
+    return this.finish({ kind: 'bulk-edit', summary: `Copy metadata from ${from.name} to ${to.name}`, request: { from: fromId, to: toId }, items: [item] });
   }
 
   private skippedItem(doc: MediaLean, reason: string): PlanItem {
@@ -522,7 +552,8 @@ export class PlannerService {
       if (applied.includes('move') && step.move) {
         item.to = await this.freeTarget({ root: step.move.root, path: step.move.fromPath }, taken, item);
       }
-      if (!item.to && !item.metadata) item.skipped = 'Nothing to undo';
+      if (applied.includes('copied') && step.backup) item.restoreFrom = step.backup;
+      if (!item.to && !item.metadata && !item.restoreFrom) item.skipped = 'Nothing to undo';
     }
     return this.finish({
       kind: 'undo',
@@ -573,7 +604,7 @@ export class PlannerService {
       counts: {
         total: input.items.length,
         moves: active.filter((i) => i.to && !i.edit).length,
-        metadata: active.filter((i) => i.metadata).length,
+        metadata: active.filter((i) => i.metadata || i.copyFrom || i.restoreFrom).length,
         skipped: input.items.length - active.length,
       },
       warnings,
@@ -592,6 +623,8 @@ export class PlannerService {
         ...(i.restores ? { restores: i.restores } : {}),
         ...(i.edit && i.to ? { edit: i.edit, created: { root: i.to.root, path: i.to.path } } : {}),
         ...(i.remove ? { remove: i.remove } : {}),
+        ...(i.copyFrom ? { copyFrom: i.copyFrom } : {}),
+        ...(i.restoreFrom ? { restoreFrom: i.restoreFrom } : {}),
         ...(i.to && !i.edit ? { move: { root: i.from.root, fromPath: i.from.path, toRoot: i.to.root, toPath: i.to.path } } : {}),
         ...(i.metadata ? { metadata: i.metadata as OperationStep['metadata'] } : {}),
         status: 'pending' as const,

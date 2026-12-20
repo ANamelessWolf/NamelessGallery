@@ -15,6 +15,7 @@ import { JobsService } from '../queue/jobs.service.js';
 import { ThumbsService } from '../thumbs/thumbs.service.js';
 import { exifFallbackProblem, isDamagedExifError, tagsToWrite, withoutExifTags, type WriteTags } from './metadata-writer.js';
 import { correctedExtensionOf } from '../common/file-signature.js';
+import { MetadataCopyService } from './metadata-copy.service.js';
 import { PhotoEditorService } from './photo-editor.service.js';
 import { unlink } from 'node:fs/promises';
 
@@ -37,6 +38,7 @@ export class OperationRunnerService {
     private readonly metadata: MetadataService,
     private readonly scanner: ScannerService,
     private readonly thumbs: ThumbsService,
+    private readonly metadataCopy: MetadataCopyService,
     private readonly jobs: JobsService,
     private readonly editor: PhotoEditorService,
   ) {}
@@ -179,6 +181,7 @@ export class OperationRunnerService {
     const originalHash = await hashFile(abs);
     if (originalHash !== step.hash) throw new Error('File changed since the plan was made; run Sync and preview again');
     let hash = originalHash;
+    if (step.copyFrom || step.restoreFrom) return this.copyMetadata(step, root, path, originalHash);
 
     // A file whose extension does not match its content (a JPEG named .png): ExifTool
     // refuses to write it. A move gives it the right extension, so it moves first.
@@ -274,6 +277,29 @@ export class OperationRunnerService {
     }
   }
 
+  /** Takes the metadata of another photo, or (undo) puts the untouched file back. */
+  private async copyMetadata(step: OperationStep, root: string, path: string, hash: string): Promise<void> {
+    const abs = this.library.absPath(root, path);
+    if (step.restoreFrom) {
+      const backup = this.library.absPath(step.restoreFrom.root, step.restoreFrom.path);
+      if (!(await exists(backup))) throw new Error(`The untouched file is no longer in the trash (${step.restoreFrom.path})`);
+      if (step.restores && (await hashFile(backup)) !== step.restores) throw new Error('The untouched file in the trash was changed; restore it by hand');
+      await this.metadataCopy.restore(backup, abs);
+      step.applied!.push('copied');
+      await this.refresh(step.mediaId, root, path, hash, step);
+      await unlink(backup);
+      return;
+    }
+    const from = step.copyFrom!;
+    const source = this.library.absPath(from.root, from.path);
+    if (!(await exists(source))) throw new Error('The original is not on disk; run Sync');
+    if ((await hashFile(source)) !== from.hash) throw new Error('The original changed since the plan was made; run Sync and preview again');
+    const { backup, turned } = await this.metadataCopy.apply(source, abs, this.library.absPath(root, `${this.library.trashFolder}/${path}`));
+    step.backup = { root, path: this.library.relPath(root, backup) };
+    step.applied!.push('copied');
+    await this.refresh(step.mediaId, root, path, hash, step, !turned);
+  }
+
   /** Editor: writes the cropped / resized copy and indexes it. */
   private async createEdit(step: OperationStep, doc: Media & { _id: unknown }): Promise<void> {
     const source = this.library.absPath(doc.root, doc.path);
@@ -318,10 +344,10 @@ export class OperationRunnerService {
   }
 
   /** Updates the index and reuses the thumbnails (pixels did not change). */
-  private async refresh(mediaId: string, root: string, path: string, oldHash: string, step: OperationStep) {
+  private async refresh(mediaId: string, root: string, path: string, oldHash: string, step: OperationStep, keepThumbs = true) {
     const { hash } = await this.scanner.refreshFile(mediaId, root, path);
     step.hashAfter = hash;
-    const adopted = await this.thumbs.adopt(oldHash, hash);
+    const adopted = keepThumbs ? await this.thumbs.adopt(oldHash, hash) : { thumbs: false };
     await this.media.updateOne(
       { _id: mediaId },
       { $set: { thumbsReady: adopted.thumbs, thumbError: null } },

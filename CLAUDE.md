@@ -59,6 +59,7 @@ npm run normalize -- "<folder>"   # from the root (normalize:apply to run it): r
 npm run onedrive-dates -- "<folder>"   # from the root, Windows (onedrive-dates:apply to write): copy OneDrive's "Date taken" into files without a date
 npm run google-json   # from the root (google-json:apply to write): copy dates, places, descriptions and people from a Google Takeout's .json files into its photos
 npm run similar -- "<folder>"   # from the root (similar:apply to rename, similar:merge to also copy their data to the best, similar:mark for the app's badge only): find the same photo saved twice (recompressed, resized, enhanced) and name the worse ones <best>_v2.ext
+npm run copy-metadata -- "<original>" "<edited>"   # from the root (copy-metadata:apply to write): give a photo edited in another app all the metadata of the original
 npm run clean:build   # from the root: down, rebuild images without cache, recreate containers (volumes are kept)
 ```
 

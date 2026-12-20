@@ -14,6 +14,8 @@
     "similar:apply": "docker compose exec -T worker node dist/cli.js similar --apply",
     "similar:merge": "docker compose exec -T worker node dist/cli.js similar --apply --merge",
     "similar:mark": "docker compose exec -T worker node dist/cli.js similar --mark",
+    "copy-metadata": "docker compose exec -T worker node dist/cli.js copy-metadata",
+    "copy-metadata:apply": "docker compose exec -T worker node dist/cli.js copy-metadata --apply",
     "onedrive-dates": "node scripts/onedrive-dates.mjs",
     "onedrive-dates:apply": "node scripts/onedrive-dates.mjs --apply",
     "google-json": "docker compose exec -T worker node dist/cli.js google-json",

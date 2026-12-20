@@ -21,6 +21,8 @@
  *       enhanced by Google) and rename the worse ones to <best>_v2.ext. They get
  *       the Similar badge in the app. --mark: only the badge, files are not
  *       touched. --merge: also copy to the best what only the others have.
+ *   node dist/cli.js copy-metadata <original> <edited> [--apply] [--root Main]
+ *       give an edited photo (sharpened with AI...) all the metadata of the original.
  */
 import { Logger } from '@nestjs/common';
 import type { INestApplicationContext } from '@nestjs/common';
@@ -45,6 +47,7 @@ import { JobsService } from './queue/jobs.service.js';
 import { SettingsService } from './settings/settings.service.js';
 import { ThumbsService, type ThumbSize } from './thumbs/thumbs.service.js';
 import { copyGroups } from './media/duplicates.js';
+import { exists } from './common/safe-fs.js';
 import { isRaw } from './common/media-types.js';
 import { LibraryService } from './library/library.service.js';
 import { COARSE, findSimilar, FINE, missingData, type SimilarGroup, type SimilarInput } from './organize/similar-images.js';
@@ -60,19 +63,20 @@ async function main(argv: string[]) {
     return i >= 0 ? args[i + 1] : undefined;
   };
 
-  if (!command || !['sync', 'scan', 'thumbs', 'report', 'normalize', 'set-dates', 'google-json', 'similar'].includes(command)) {
+  if (!command || !['sync', 'scan', 'thumbs', 'report', 'normalize', 'set-dates', 'google-json', 'similar', 'copy-metadata'].includes(command)) {
     console.log(
       'Usage: cli.js sync [--force] | scan [--force] [--root <name>] | thumbs --missing|--all | report\n' +
         '       cli.js normalize <folder> [--apply] [--root <name>]\n' +
         '       cli.js set-dates [--apply] [--from <label>]   (JSON on stdin)\n' +
         '       cli.js google-json [folder] [--person "Google=Library"]... [--verbose] [--apply]\n' +
-        '       cli.js similar <folder> [--mark] [--merge] [--apply] [--root <name>]',
+        '       cli.js similar <folder> [--mark] [--merge] [--apply] [--root <name>]\n' +
+        '       cli.js copy-metadata <original> <edited> [--apply] [--root <name>]',
     );
     process.exitCode = 2;
     return;
   }
 
-  const app = await NestFactory.createApplicationContext(WorkerCoreModule, { logger: ['normalize', 'set-dates', 'google-json', 'similar'].includes(command) ? ['warn', 'error'] : ['log', 'warn', 'error'] });
+  const app = await NestFactory.createApplicationContext(WorkerCoreModule, { logger: ['normalize', 'set-dates', 'google-json', 'similar', 'copy-metadata'].includes(command) ? ['warn', 'error'] : ['log', 'warn', 'error'] });
   try {
     if (command === 'sync') {
       await sync(app.get(JobsService), app.get(SettingsService), flag('force'));
@@ -106,6 +110,12 @@ async function main(argv: string[]) {
       await setDates(config, app.get(PlannerService), operations, option('from') ?? 'Windows', flag('apply'));
     } else if (command === 'google-json') {
       await googleJson(app, args, flag('verbose'), flag('apply'));
+    } else if (command === 'copy-metadata') {
+      const files = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--root');
+      if (files.length !== 2) throw new Error('Pass two files, in quotes: the original and the edited one');
+      const config = app.get<AppConfig>(APP_CONFIG);
+      const [from, to] = files.map((f) => resolveFolder(config, f, option('root')));
+      await copyMetadata(app, from, to, flag('apply'));
     } else if (command === 'similar') {
       const folder = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--root');
       if (folder === undefined) throw new Error('Pass the folder to check');
@@ -455,6 +465,43 @@ async function similar(app: INestApplicationContext, target: { root: string; fol
   }
   if (plan.counts.moves || plan.counts.metadata) await runPlan(planner, app.get<Model<Operation>>(getModelToken(Operation.name)), plan);
   await mark();
+}
+
+/** Gives an edited photo all the metadata of the original. */
+async function copyMetadata(app: INestApplicationContext, from: { root: string; folder: string }, to: { root: string; folder: string }, apply: boolean) {
+  const media = app.get<Model<Media>>(getModelToken(Media.name));
+  const library = app.get(LibraryService);
+  const scanner = app.get(ScannerService);
+  const planner = app.get(PlannerService);
+  // Read again: an edited photo is often newer than the last scan.
+  const load = async (file: { root: string; folder: string }) => {
+    if (!(await exists(library.absPath(file.root, file.folder)))) throw new Error(`File not found: ${file.root}/${file.folder}`);
+    const known = await media.findOne({ root: file.root, path: file.folder, missing: false }, { _id: 1 }).lean();
+    const id = known ? String(known._id) : (await scanner.indexNewFile(file.root, file.folder)).id;
+    if (known) await scanner.refreshFile(id, file.root, file.folder);
+    return (await media.findById(id).lean())!;
+  };
+  const show = (d: Media) => ({
+    file: `${d.root}/${d.path}`,
+    size: `${d.width}x${d.height}, ${Math.round(d.sizeBytes / 1024)} KB`,
+    date: d.takenAt ? `${new Date(d.takenAt).toISOString()} (${d.takenAtSource === 'mtime' ? 'no date of its own' : d.takenAtSource})` : null,
+    people: d.people,
+    characters: d.characters,
+    tags: d.tags,
+    description: d.description,
+    location: d.placeName ?? d.location?.coordinates ?? null,
+    rating: d.rating,
+  });
+  const [original, edited] = [await load(from), await load(to)];
+  const plan = await planner.planCopyMetadata(String(original._id), String(edited._id));
+  console.log(JSON.stringify({ original: show(original), edited: show(edited), warnings: plan.warnings }, null, 2));
+  if ((edited.width ?? 0) * (edited.height ?? 0) < (original.width ?? 0) * (original.height ?? 0)) console.log('Note: the edited photo has fewer pixels than the original.');
+  if (!apply) {
+    console.log('Preview only: npm run copy-metadata:apply replaces all the metadata of the edited photo with the original\'s.');
+    return;
+  }
+  await runPlan(planner, app.get<Model<Operation>>(getModelToken(Operation.name)), plan);
+  console.log(JSON.stringify({ edited: show((await media.findById(edited._id).lean())!) }, null, 2));
 }
 
 async function readStdin(): Promise<string> {

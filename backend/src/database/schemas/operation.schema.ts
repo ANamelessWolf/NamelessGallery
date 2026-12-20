@@ -16,11 +16,16 @@ export interface OperationStep {
   /** Undo only: the hash the file had before the undone step; earlier operations expect it. */
   restores?: string;
   /** Parts that were applied, so a step that failed halfway can still be undone. */
-  applied?: Array<'metadata' | 'move' | 'created' | 'removed'>;
+  applied?: Array<'metadata' | 'move' | 'created' | 'removed' | 'copied'>;
   /** Present when the file moved: root-relative paths. */
   move?: { root: string; fromPath: string; toRoot: string; toPath: string };
   /** Present when metadata changed: values before and after (normalized fields). */
   metadata?: { before: Record<string, unknown>; after: Record<string, unknown> };
+  /** Takes every metadata tag of another file (with this hash); `backup` is the untouched file, in the trash. */
+  copyFrom?: { root: string; path: string; hash: string };
+  backup?: { root: string; path: string };
+  /** Undo of a metadata copy: the file to put back. */
+  restoreFrom?: { root: string; path: string };
   /** Editor: crop / resize applied to the source to create `created`. */
   edit?: {
     crop: { x: number; y: number; width: number; height: number } | null;
