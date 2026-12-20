@@ -1,4 +1,7 @@
 import { posix } from 'node:path';
+import type { Media } from '../database/schemas/media.schema.js';
+import { wallTime, type Changes } from './edit-state.js';
+import { zonedTime } from './google-takeout.js';
 
 /**
  * Finds photos that are the same picture saved twice: recompressed or resized
@@ -138,6 +141,50 @@ export async function findSimilar(items: SimilarInput[], fine: (item: SimilarInp
     if (others.length) groups.push({ best, others });
   }
   return groups;
+}
+
+type Described = Pick<Media, 'people' | 'characters' | 'tags' | 'description' | 'location' | 'rating' | 'takenAt' | 'takenAtOffset' | 'takenAtSource'>;
+
+/**
+ * What the other versions of a picture know and the best one lacks, so they
+ * can be deleted without losing it. What the best one says is never changed.
+ */
+export function missingData(best: Described, others: Described[], timeZone: string): Changes | null {
+  const changes: Changes = {};
+  const all = (d: Described) => [...(d.people ?? []), ...(d.characters ?? []), ...(d.tags ?? [])];
+  // A name already there under another kind (a tag that is a person) is not added twice.
+  const known = new Set(all(best).map((n) => n.toLowerCase()));
+  const added = (field: 'people' | 'characters' | 'tags') => {
+    const names: string[] = [];
+    for (const name of others.flatMap((o) => o[field] ?? [])) {
+      if (known.has(name.toLowerCase())) continue;
+      known.add(name.toLowerCase());
+      names.push(name);
+    }
+    return names;
+  };
+  const people = added('people');
+  const characters = added('characters');
+  const tags = added('tags');
+  if (people.length) changes.addPeople = people;
+  if (characters.length) changes.addCharacters = characters;
+  if (tags.length) changes.addTags = tags;
+  const described = others.find((o) => o.description);
+  if (described && !best.description) changes.description = described.description;
+  const located = others.find((o) => o.location);
+  if (located && !best.location) {
+    const [lng, lat] = located.location!.coordinates;
+    changes.location = { lat, lng };
+  }
+  if ((best.rating ?? 0) < 4 && others.some((o) => (o.rating ?? 0) >= 4)) changes.favorite = true;
+  const dated = others.find((o) => o.takenAt && (o.takenAtSource === 'exif' || o.takenAtSource === 'quicktime'));
+  if (dated && best.takenAtSource === 'mtime') {
+    const iso = new Date(dated.takenAt!).toISOString();
+    changes.takenAt = dated.takenAtOffset
+      ? { local: wallTime(iso, dated.takenAtOffset).slice(0, 19), offset: dated.takenAtOffset }
+      : zonedTime(iso, timeZone);
+  }
+  return Object.keys(changes).length ? changes : null;
 }
 
 const stemOf = (name: string) => name.slice(0, name.length - posix.extname(name).length);

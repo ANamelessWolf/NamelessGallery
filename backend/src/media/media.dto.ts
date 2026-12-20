@@ -39,6 +39,8 @@ export interface MediaDto {
   needsTranscode: boolean;
   /** A copy of another file (same content). Set by lists and the details endpoint. */
   duplicate?: boolean;
+  /** A worse version (recompressed, resized, other light) of another photo. Set by lists and the details endpoint. */
+  similar?: boolean;
 }
 
 export function toMediaDto(doc: MediaLike): MediaDto {

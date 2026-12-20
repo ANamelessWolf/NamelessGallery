@@ -53,6 +53,9 @@ export class Media {
   /** "sha256:<hex>" of the file content. Identifies the file across moves. */
   @Prop({ required: true }) hash!: string;
 
+  /** Id of the best version of this picture, when this is a worse one (set by the `similar` command). */
+  @Prop({ type: String, default: null }) similarTo!: string | null;
+
   @Prop({ default: false }) thumbsReady!: boolean;
   @Prop({ type: String, default: null }) thumbError!: string | null;
 
@@ -81,6 +84,7 @@ MediaSchema.index({ characters: 1 });
 MediaSchema.index({ category: 1, subcategory: 1, takenAt: -1 });
 MediaSchema.index({ takenAt: -1, _id: -1 });
 MediaSchema.index({ hash: 1 });
+MediaSchema.index({ similarTo: 1 }, { partialFilterExpression: { similarTo: { $type: 'string' } } });
 MediaSchema.index({ location: '2dsphere' }, { sparse: true });
 MediaSchema.index({ shuffleKey: 1, _id: 1 });
 MediaSchema.index({ thumbsReady: 1 });

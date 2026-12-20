@@ -59,6 +59,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
     final album = m.category ?? (m.inbox ? m.path.split('/').first : '');
     if (album.toLowerCase() != widget.name.toLowerCase()) return true;
     if (_duplicates && !m.duplicate) return true;
+    if (_similar && !m.similar) return true;
     if (_unknown && (m.people.isNotEmpty || m.characters.isNotEmpty)) return true;
     return _sub != null && (m.subcategory ?? '').toLowerCase() != _sub!.toLowerCase();
   }
@@ -82,6 +83,9 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
   /// Only copies of another file, shown in the grid to select and delete them.
   bool _duplicates = false;
 
+  /// Only worse versions of another photo, shown in the grid to compare and delete them.
+  bool _similar = false;
+
   /// Only files without people or characters, to name who is in them (shown as posts with quick edit).
   bool _unknown = false;
   late final PagedController<MediaItem> _list = PagedController(_fetch)..addListener(() => setState(() {}));
@@ -96,6 +100,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
     characters: [?_character],
     untagged: _untagged,
     duplicates: _duplicates,
+    similar: _similar,
     unknown: _unknown,
   );
 
@@ -324,7 +329,21 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
               selected: _duplicates,
               onSelected: (on) => _apply(() {
                 _duplicates = on;
+                if (on) _similar = false;
                 // The grid, to select the copies and delete them.
+                if (on && !_layout.isGrid) _layout = GridLayout.grid;
+              }),
+            ),
+          ),
+          chip(
+            FilterChip(
+              avatar: const Icon(Icons.photo_library_outlined, size: 16),
+              label: const Text('Similar'),
+              tooltip: 'Worse versions of another photo: recompressed, smaller or with other light',
+              selected: _similar,
+              onSelected: (on) => _apply(() {
+                _similar = on;
+                if (on) _duplicates = false;
                 if (on && !_layout.isGrid) _layout = GridLayout.grid;
               }),
             ),

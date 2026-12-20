@@ -25,6 +25,7 @@ export class MediaService {
     const base = buildMediaFilter(query, this.config);
     const conditions = [base, await this.settings.hiddenMediaFilter(), ...(extra ? [extra] : [])];
     if (query.duplicates) conditions.push({ _id: { $in: [...(await this.allCopies())].map((id) => new Types.ObjectId(id)) } });
+    if (query.similar) conditions.push({ similarTo: { $in: [...(await this.bestAmong(await this.media.distinct('similarTo', { missing: false })))] } });
     const filter = { $and: conditions };
     const cursor = decodeCursor<DateCursor>(query.cursor);
     const finalFilter = cursor ? { $and: [filter, afterDateCursor(cursor)] } : filter;
@@ -36,9 +37,9 @@ export class MediaService {
     const hasMore = docs.length > query.limit;
     const items = docs.slice(0, query.limit);
     const last = items.at(-1);
-    const copies = await this.copiesAmong(items.map((d) => d.hash));
+    const [copies, best] = await Promise.all([this.copiesAmong(items.map((d) => d.hash)), this.bestAmong(items.map((d) => d.similarTo))]);
     return {
-      items: items.map((d) => ({ ...toMediaDto(d), duplicate: copies.has(String(d._id)) })),
+      items: items.map((d) => ({ ...toMediaDto(d), duplicate: copies.has(String(d._id)), similar: best.has(d.similarTo ?? '') })),
       nextCursor:
         hasMore && last
           ? encodeCursor({ t: last.takenAt ? new Date(last.takenAt).toISOString() : null, id: String(last._id) } satisfies DateCursor)
@@ -60,6 +61,7 @@ export class MediaService {
     return {
       ...toMediaDto(doc),
       duplicate,
+      similar: (await this.bestAmong([doc.similarTo])).size > 0,
       duplicates,
       windowsPath: hostPath(this.config.hostPaths[doc.root], doc.path),
     };
@@ -84,6 +86,37 @@ export class MediaService {
       })
       .sort((a, b) => Number(b.original) - Number(a.original) || a.path.localeCompare(b.path));
     return { items };
+  }
+
+  /** The other versions of the same picture, the best first. Files of hidden tags are not listed. */
+  async similar(id: string): Promise<{ items: Array<MediaDto & { original: boolean }> }> {
+    const doc = await this.findDoc(id);
+    const best = doc.similarTo ?? String(doc._id);
+    if (!(await this.bestAmong([best])).size) return { items: [] };
+    const docs = await this.media
+      .find({
+        $and: [
+          { $or: [{ _id: new Types.ObjectId(best) }, { similarTo: best }] },
+          { missing: false, _id: { $ne: doc._id } },
+          await this.settings.hiddenMediaFilter(),
+        ],
+      })
+      .lean();
+    const items = docs
+      .map((d) => {
+        const original = String(d._id) === best;
+        return { ...toMediaDto(d), similar: !original, original };
+      })
+      .sort((a, b) => Number(b.original) - Number(a.original) || a.path.localeCompare(b.path));
+    return { items };
+  }
+
+  /** Which of these best versions are still there: without it, the others are no longer worse versions of anything. */
+  private async bestAmong(ids: Array<string | null | undefined>): Promise<Set<string>> {
+    const wanted = [...new Set(ids)].filter((id): id is string => id != null && isValidObjectId(id));
+    if (!wanted.length) return new Set();
+    const docs = await this.media.find({ _id: { $in: wanted.map((id) => new Types.ObjectId(id)) }, missing: false }, { _id: 1 }).lean();
+    return new Set(docs.map((d) => String(d._id)));
   }
 
   /** Which files with these hashes are copies (their originals may be anywhere in the library). */

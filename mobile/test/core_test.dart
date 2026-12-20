@@ -54,6 +54,12 @@ void main() {
       expect(const MediaFilters(duplicates: true).isEmpty, isFalse);
     });
 
+    test('similar', () {
+      expect(const MediaFilters(sub: 'Ranma', similar: true).toQuery(), {'sub': 'Ranma', 'similar': 'true'});
+      expect(const MediaFilters(similar: true).isEmpty, isFalse);
+      expect(const MediaFilters(similar: true).copyWith(q: 'a').similar, isTrue);
+    });
+
     test('unknown', () {
       expect(const MediaFilters(sub: 'Ranma', unknown: true).toQuery(), {'sub': 'Ranma', 'unknown': 'true'});
       expect(const MediaFilters(unknown: true).isEmpty, isFalse);
@@ -77,6 +83,7 @@ void main() {
     });
     expect(m.localTakenAt!.hour, 14);
     expect(m.duplicate, isFalse);
+    expect(m.similar, isFalse);
   });
 
   test('privacy settings default to hidden', () {

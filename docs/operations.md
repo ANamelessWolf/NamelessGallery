@@ -119,13 +119,16 @@ The same picture is often saved twice: the original and the one Google Photos or
 ```bash
 npm run similar -- "C:\Users\me\OneDrive\Imágenes\Camera\Convoy"          # preview
 npm run similar:apply -- "C:\Users\me\OneDrive\Imágenes\Camera\Convoy"    # rename: a_002.jpg -> a_001_v2.jpg
+npm run similar:merge -- "C:\Users\me\OneDrive\Imágenes\Camera\Convoy"    # rename, and copy to the best what only the others have
+npm run similar:mark -- "C:\Users\me\OneDrive\Imágenes\Camera\Convoy"     # only the badge in the app: no file is touched
 ```
 
 - The best is the one with the most pixels, then the biggest file. The others become `<best>_v2`, `_v3`…
 - It finds recompressed and resized copies, and versions with other light or color (Google's "-edited" photos) when both were taken at the same second. The preview marks the latter; there the bigger file may be the edited one.
 - Cropped or rotated versions, bursts, videos and RAW files are left out. Each folder is compared on its own (subfolders included).
-- The preview says when a `_v2` has people, tags, a description or a location that the best one lacks: copy them before deleting it.
-- Thumbnails are compared, so run `npm run scan` first if files were added. With `:apply` it is one undoable `rename` operation; running it again changes nothing, and `normalize` keeps the `_v2` names.
+- The preview says when the best one lacks people, characters, tags, a description, a location, a date or the favorite mark that another version has. `similar:merge` writes them into the best one (what it already says is kept), so the others can be deleted without losing anything.
+- The last three commands mark the worse versions (`similarTo` in the database, kept when files move): the app shows a **Similar** badge, a Similar filter in albums and the list of versions in the photo's information. The mark goes away when the best one is deleted.
+- Thumbnails are compared, so run `npm run scan` first if files were added. With `:apply` or `:merge` it is one undoable operation; running it again changes nothing, and `normalize` keeps the `_v2` names.
 
 ## Sources and import
 

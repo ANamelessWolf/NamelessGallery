@@ -172,8 +172,8 @@ export class PlannerService {
     return this.finish({ kind: 'bulk-edit', summary, request, items });
   }
 
-  /** Names the other photos of each group of similar ones after the best: "<best>_v2.jpg". All of a group are in one folder. */
-  async planVersions(groups: Array<{ best: string; others: string[] }>, summary: string, request: Record<string, unknown>): Promise<Plan> {
+  /** Names the other photos of each group of similar ones after the best: "<best>_v2.jpg". All of a group are in one folder. `changes`: metadata for the best ones. */
+  async planVersions(groups: Array<{ best: string; others: string[]; changes?: Changes | null }>, summary: string, request: Record<string, unknown>): Promise<Plan> {
     const docs = new Map((await this.loadMedia(groups.flatMap((g) => [g.best, ...g.others]))).map((d) => [String(d._id), d]));
     const items: PlanItem[] = [];
     const stems = new Map<string, Set<string>>();
@@ -210,7 +210,14 @@ export class PlannerService {
         });
       }
     }
-    return this.finish({ kind: 'rename', summary, request, items });
+    const changes = new Map(groups.flatMap((g) => (g.changes && docs.has(g.best) ? [[g.best, g.changes] as const] : [])));
+    for (const item of await this.planItems([...changes.keys()].map((id) => docs.get(id)!), (doc) => changes.get(String(doc._id))!, {})) {
+      // The best one may also get a new name, when another photo already was the main one.
+      const renamed = items.findIndex((i) => i.mediaId === item.mediaId);
+      if (renamed < 0) items.push(item);
+      else if (!item.skipped) items[renamed] = { ...item, to: items[renamed].to };
+    }
+    return this.finish({ kind: changes.size ? 'bulk-edit' : 'rename', summary, request, items });
   }
 
   private skippedItem(doc: MediaLean, reason: string): PlanItem {

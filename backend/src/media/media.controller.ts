@@ -45,6 +45,12 @@ export class MediaController {
     return this.media.copies(id);
   }
 
+  /** Other versions of the same picture; `original: true` marks the best one. */
+  @Get(':id/similar')
+  similar(@Param('id') id: string) {
+    return this.media.similar(id);
+  }
+
   /** Every metadata tag ExifTool reads from the file, as property / value rows. Read only. */
   @Get(':id/exif')
   async exif(@Param('id') id: string) {

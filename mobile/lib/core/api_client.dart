@@ -290,8 +290,13 @@ class ApiClient {
       _call(() => _dio.get('/media/$id'), (d) => MediaItem.fromJson(d as Map<String, dynamic>));
 
   /// Other files with the same content as [id], the original first.
-  Future<List<({MediaItem item, bool original})>> copies(String id) => _call(
-    () => _dio.get('/media/$id/copies'),
+  Future<List<({MediaItem item, bool original})>> copies(String id) => _versions('/media/$id/copies');
+
+  /// Other versions of the same picture (recompressed, resized, other light), the best first.
+  Future<List<({MediaItem item, bool original})>> similar(String id) => _versions('/media/$id/similar');
+
+  Future<List<({MediaItem item, bool original})>> _versions(String path) => _call(
+    () => _dio.get(path),
     (d) => [
       for (final e in (d as Map<String, dynamic>)['items'] as List<dynamic>)
         if (e is Map<String, dynamic>) (item: MediaItem.fromJson(e), original: e['original'] == true),

@@ -16,9 +16,11 @@
  *       copy what the JSON files of a Google Photos export know (date, place,
  *       description, people, favorite) into its photos, imported or not.
  *       [folder] holds the export; default: the Secondary root.
- *   node dist/cli.js similar <folder> [--apply] [--root Main]
+ *   node dist/cli.js similar <folder> [--mark] [--merge] [--apply] [--root Main]
  *       find the same picture saved twice in a folder (recompressed, resized or
- *       enhanced by Google) and rename the worse ones to <best>_v2.ext.
+ *       enhanced by Google) and rename the worse ones to <best>_v2.ext. They get
+ *       the Similar badge in the app. --mark: only the badge, files are not
+ *       touched. --merge: also copy to the best what only the others have.
  */
 import { Logger } from '@nestjs/common';
 import type { INestApplicationContext } from '@nestjs/common';
@@ -44,7 +46,7 @@ import { SettingsService } from './settings/settings.service.js';
 import { ThumbsService, type ThumbSize } from './thumbs/thumbs.service.js';
 import { isRaw } from './common/media-types.js';
 import { LibraryService } from './library/library.service.js';
-import { COARSE, findSimilar, FINE, type SimilarGroup, type SimilarInput } from './organize/similar-images.js';
+import { COARSE, findSimilar, FINE, missingData, type SimilarGroup, type SimilarInput } from './organize/similar-images.js';
 import { WorkerCoreModule } from './worker.module.js';
 
 const logger = new Logger('CLI');
@@ -63,7 +65,7 @@ async function main(argv: string[]) {
         '       cli.js normalize <folder> [--apply] [--root <name>]\n' +
         '       cli.js set-dates [--apply] [--from <label>]   (JSON on stdin)\n' +
         '       cli.js google-json [folder] [--person "Google=Library"]... [--verbose] [--apply]\n' +
-        '       cli.js similar <folder> [--apply] [--root <name>]',
+        '       cli.js similar <folder> [--mark] [--merge] [--apply] [--root <name>]',
     );
     process.exitCode = 2;
     return;
@@ -106,7 +108,7 @@ async function main(argv: string[]) {
     } else if (command === 'similar') {
       const folder = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--root');
       if (folder === undefined) throw new Error('Pass the folder to check');
-      await similar(app, resolveFolder(app.get<AppConfig>(APP_CONFIG), folder, option('root')), flag('apply'));
+      await similar(app, resolveFolder(app.get<AppConfig>(APP_CONFIG), folder, option('root')), { apply: flag('apply'), merge: flag('merge'), mark: flag('mark') });
     } else if (command === 'normalize') {
       const folder = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--root');
       if (folder === undefined) throw new Error('Pass the folder to normalize');
@@ -353,7 +355,8 @@ async function googleJson(app: INestApplicationContext, args: string[], verbose:
  * worse ones after the best, so the user can decide. Thumbnails are compared:
  * every format has one, and they are quick to read.
  */
-async function similar(app: INestApplicationContext, target: { root: string; folder: string }, apply: boolean) {
+async function similar(app: INestApplicationContext, target: { root: string; folder: string }, options: { apply: boolean; merge: boolean; mark: boolean }) {
+  const config = app.get<AppConfig>(APP_CONFIG);
   const media = app.get<Model<Media>>(getModelToken(Media.name));
   const thumbs = app.get(ThumbsService);
   const planner = app.get(PlannerService);
@@ -398,45 +401,54 @@ async function similar(app: INestApplicationContext, target: { root: string; fol
     groups.push(...(await findSimilar(items, fine)));
   }
 
+  // Found again on every run: what no longer is similar loses its mark.
+  const mark = async () => {
+    const ids = docs.map((d) => d._id);
+    const links = groups.flatMap((g) => g.others.map((o) => ({ id: byId.get(o.item.id)!._id, similarTo: g.best.id })));
+    await media.updateMany({ _id: { $in: ids }, similarTo: { $ne: null } }, { $set: { similarTo: null } });
+    if (links.length) await media.bulkWrite(links.map((l) => ({ updateOne: { filter: { _id: l.id }, update: { $set: { similarTo: l.similarTo } } } })));
+    console.log(`${links.length} photo(s) marked as Similar in the app.`);
+  };
+  const changesOf = new Map(
+    groups.map((g) => [g.best.id, missingData(byId.get(g.best.id)!, g.others.map((o) => byId.get(o.item.id)!), config.timeZone || 'UTC')]),
+  );
+
   const where = `${target.root}/${target.folder || '(root)'}`;
   const plan = await planner.planVersions(
-    groups.map((g) => ({ best: g.best.id, others: g.others.map((o) => o.item.id) })),
+    groups.map((g) => ({ best: g.best.id, others: g.others.map((o) => o.item.id), changes: options.merge ? changesOf.get(g.best.id) : null })),
     `Name similar photos in ${where}`,
-    { from: 'similar', root: target.root, folder: target.folder },
+    { from: 'similar', root: target.root, folder: target.folder, merge: options.merge },
   );
   const renames = new Map(plan.items.map((i) => [i.mediaId, i.to ? posix.basename(i.to.path) : null]));
   const size = (i: SimilarInput) => `${i.width}x${i.height}, ${Math.round(i.sizeBytes / 1024)} KB`;
   let losing = 0;
   for (const g of groups) {
-    if (![g.best, ...g.others.map((o) => o.item)].some((i) => renames.has(i.id))) continue;
-    const best = byId.get(g.best.id)!;
+    const missing = changesOf.get(g.best.id);
+    if (missing) losing++;
+    if (!missing && ![g.best, ...g.others.map((o) => o.item)].some((i) => renames.get(i.id))) continue;
     const name = (i: SimilarInput) => (renames.get(i.id) ? `${i.name} -> ${renames.get(i.id)}` : i.name);
-    console.log(`${posix.dirname(best.path)}\n  ${name(g.best)}  (${size(g.best)})`);
-    for (const { item, kind } of g.others) {
-      const doc = byId.get(item.id)!;
-      const only = [...(doc.people ?? []), ...(doc.characters ?? []), ...(doc.tags ?? [])].filter(
-        (n) => ![...(best.people ?? []), ...(best.characters ?? []), ...(best.tags ?? [])].includes(n),
-      );
-      if (doc.description && !best.description) only.push('description');
-      if (doc.location && !best.location) only.push('location');
-      if (only.length) losing++;
-      console.log(`  ${name(item)}  (${size(item)}${kind === 'edited' ? ', other light or color' : ''})${only.length ? `\n      only this one has: ${only.join(', ')}` : ''}`);
+    console.log(`${posix.dirname(byId.get(g.best.id)!.path)}\n  ${name(g.best)}  (${size(g.best)})`);
+    for (const { item, kind } of g.others) console.log(`  ${name(item)}  (${size(item)}${kind === 'edited' ? ', other light or color' : ''})`);
+    if (missing) {
+      const { addPeople = [], addCharacters = [], addTags = [], ...rest } = missing;
+      console.log(`      the best one ${options.merge ? 'gets' : 'lacks'}: ${[...addPeople, ...addCharacters, ...addTags, ...Object.keys(rest)].join(', ')}`);
     }
   }
   const count = (kind: string) => groups.reduce((n, g) => n + g.others.filter((o) => o.kind === kind).length, 0);
   console.log(
     JSON.stringify(
-      { summary: plan.summary, photos: docs.length, withoutThumbnail: unreadable, groups: groups.length, copies: count('copy'), edited: count('edited'), renames: plan.counts.moves, withDataTheBestLacks: losing, warnings: plan.warnings },
+      { summary: plan.summary, photos: docs.length, withoutThumbnail: unreadable, groups: groups.length, copies: count('copy'), edited: count('edited'), renames: plan.counts.moves, bestLacksData: losing, writes: plan.counts.metadata, warnings: plan.warnings },
       null,
       2,
     ),
   );
-  if (!apply) {
-    console.log('Preview only: pass --apply to rename.');
+  if (!options.apply) {
+    if (options.mark) await mark();
+    else console.log('Preview only: npm run similar:mark (badge in the app), similar:apply (rename) or similar:merge (rename and copy the data).');
     return;
   }
-  if (!plan.counts.moves) return;
-  await runPlan(planner, app.get<Model<Operation>>(getModelToken(Operation.name)), plan);
+  if (plan.counts.moves || plan.counts.metadata) await runPlan(planner, app.get<Model<Operation>>(getModelToken(Operation.name)), plan);
+  await mark();
 }
 
 async function readStdin(): Promise<string> {

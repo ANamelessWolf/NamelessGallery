@@ -45,6 +45,7 @@ class MediaItem {
     required this.playbackUrl,
     this.windowsPath,
     this.duplicate = false,
+    this.similar = false,
   });
 
   factory MediaItem.fromJson(Map<String, dynamic> j) {
@@ -79,6 +80,7 @@ class MediaItem {
       playbackUrl: j['playbackUrl'] as String?,
       windowsPath: j['windowsPath'] as String?,
       duplicate: j['duplicate'] as bool? ?? false,
+      similar: j['similar'] as bool? ?? false,
     );
   }
 
@@ -117,6 +119,9 @@ class MediaItem {
 
   /// A copy of another file with the same content (the original is not marked).
   final bool duplicate;
+
+  /// A worse version of another photo (recompressed, resized, other light); the best is not marked.
+  final bool similar;
 
   bool get isVideo => type == 'video';
   double get aspectRatio => (width != null && height != null && height! > 0) ? width! / height! : 1;
@@ -279,6 +284,7 @@ class MediaFilters {
     this.favorite,
     this.untagged = false,
     this.duplicates = false,
+    this.similar = false,
     this.unknown = false,
     this.anyTag = false,
     this.bbox,
@@ -304,6 +310,9 @@ class MediaFilters {
   /// Only copies of another file (same content); originals are left out.
   final bool duplicates;
 
+  /// Only worse versions of another photo; the best ones are left out.
+  final bool similar;
+
   /// Only files without people or characters (tags may be there).
   final bool unknown;
 
@@ -324,6 +333,7 @@ class MediaFilters {
       favorite == null &&
       !untagged &&
       !duplicates &&
+      !similar &&
       !unknown &&
       bbox == null;
 
@@ -344,6 +354,7 @@ class MediaFilters {
     if (favorite != null) 'favorite': favorite.toString(),
     if (untagged) 'untagged': 'true',
     if (duplicates) 'duplicates': 'true',
+    if (similar) 'similar': 'true',
     if (unknown) 'unknown': 'true',
     if (bbox != null) 'bbox': bbox!.join(','),
   };
@@ -374,6 +385,7 @@ class MediaFilters {
     favorite: favorite ?? this.favorite,
     untagged: untagged ?? this.untagged,
     duplicates: duplicates,
+    similar: similar,
     unknown: unknown,
     anyTag: anyTag,
     bbox: bbox,

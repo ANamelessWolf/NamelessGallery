@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classify, COARSE, compare, findSimilar, FINE, versionNames, versionOf, type SimilarInput } from './similar-images.js';
+import { classify, COARSE, compare, findSimilar, FINE, missingData, versionNames, versionOf, type SimilarInput } from './similar-images.js';
 
 type Picture = (x: number, y: number) => number;
 /** A picture sampled at any size, with x and y from 0 to 1. */
@@ -52,6 +52,33 @@ describe('similar photos', () => {
     const black = new Uint8Array(FINE * FINE);
     expect(classify(compare(black, black, FINE), false)).toBe('copy');
     expect(classify(compare(black, black.map(() => 3), FINE), false)).toBeNull();
+  });
+});
+
+describe('data only the other versions have', () => {
+  const data = (over: object = {}) =>
+    ({ people: [], characters: [], tags: ['Convoy'], description: null, location: null, rating: 0, takenAt: new Date('2018-12-01T08:24:58Z'), takenAtOffset: null, takenAtSource: 'exif', ...over }) as never;
+
+  it('adds what the best one lacks', () => {
+    const google = data({ people: ['Ana', 'Luis'], characters: ['Rei'], tags: ['convoy', 'Friends'], description: 'Hi', location: { type: 'Point', coordinates: [-99, 19] }, rating: 5 });
+    expect(missingData(data({ people: ['ana'] }), [google, data({ people: ['luis'] })], 'UTC')).toEqual({
+      addPeople: ['Luis'],
+      addCharacters: ['Rei'],
+      addTags: ['Friends'],
+      description: 'Hi',
+      location: { lat: 19, lng: -99 },
+      favorite: true,
+    });
+  });
+
+  it('never changes what the best one says', () => {
+    const best = data({ description: 'Mine', location: { type: 'Point', coordinates: [1, 2] }, rating: 5 });
+    expect(missingData(best, [data({ description: 'Other', location: { type: 'Point', coordinates: [3, 4] } })], 'UTC')).toBeNull();
+  });
+
+  it('takes the date only when the best one has none of its own', () => {
+    expect(missingData(data({ takenAtSource: 'mtime' }), [data({ takenAtOffset: '-06:00' })], 'UTC')).toEqual({ takenAt: { local: '2018-12-01T02:24:58', offset: '-06:00' } });
+    expect(missingData(data({ takenAtSource: 'mtime' }), [data({ takenAtSource: 'mtime' })], 'UTC')).toBeNull();
   });
 });
 

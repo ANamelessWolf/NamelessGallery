@@ -470,6 +470,9 @@ class _InfoSheetState extends State<_InfoSheet> {
   /// Other files with the same content (the original first); empty when there are none.
   List<({MediaItem item, bool original})> _copies = const [];
 
+  /// Other versions of the same picture (the best first); empty when there are none.
+  List<({MediaItem item, bool original})> _similar = const [];
+
   @override
   void initState() {
     super.initState();
@@ -479,6 +482,9 @@ class _InfoSheetState extends State<_InfoSheet> {
     }, onError: (_) {});
     api.copies(widget.media.id).then((c) {
       if (mounted) setState(() => _copies = c);
+    }, onError: (_) {});
+    api.similar(widget.media.id).then((s) {
+      if (mounted) setState(() => _similar = s);
     }, onError: (_) {});
     api
         .exif(widget.media.id)
@@ -558,7 +564,35 @@ class _InfoSheetState extends State<_InfoSheet> {
     router.push('/viewer', extra: ViewerArgs([item], 0));
   }
 
-  Widget _copiesSection(BuildContext context, MediaItem m) {
+  Widget _copiesSection(BuildContext context, MediaItem m) => _versionsSection(
+    context,
+    _copies,
+    title: (_details ?? m).duplicate ? 'This file is a copy' : 'This file is the original',
+    subtitle: 'Same content in ${_copies.length} other ${_copies.length == 1 ? 'file' : 'files'}:',
+    originalLabel: 'Original',
+    otherLabel: 'Copy',
+  );
+
+  Widget _similarSection(BuildContext context) => _versionsSection(
+    context,
+    _similar,
+    // The best one is listed only when this is not it.
+    title: _similar.any((s) => s.original) ? 'There is a better version' : 'This is the best version',
+    subtitle: 'Same picture in ${_similar.length} other ${_similar.length == 1 ? 'file' : 'files'}:',
+    originalLabel: 'Best',
+    otherLabel: 'Similar',
+    details: (s) => '${s.width} × ${s.height} · ${formatBytes(s.sizeBytes)}',
+  );
+
+  Widget _versionsSection(
+    BuildContext context,
+    List<({MediaItem item, bool original})> versions, {
+    required String title,
+    required String subtitle,
+    required String originalLabel,
+    required String otherLabel,
+    String Function(MediaItem item)? details,
+  }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     String folder(MediaItem c) {
@@ -566,18 +600,14 @@ class _InfoSheetState extends State<_InfoSheet> {
       return i < 0 ? c.root : '${c.root}/${c.path.substring(0, i)}';
     }
 
-    final self = (_details ?? m).duplicate;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: 32),
-        Text(self ? 'This file is a copy' : 'This file is the original', style: theme.textTheme.titleSmall),
-        Text(
-          'Same content in ${_copies.length} other ${_copies.length == 1 ? 'file' : 'files'}:',
-          style: TextStyle(color: scheme.outline),
-        ),
+        Text(title, style: theme.textTheme.titleSmall),
+        Text(subtitle, style: TextStyle(color: scheme.outline)),
         const SizedBox(height: 4),
-        for (final c in _copies)
+        for (final c in versions)
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: ClipRRect(
@@ -585,14 +615,18 @@ class _InfoSheetState extends State<_InfoSheet> {
               child: SizedBox(width: 48, height: 48, child: MediaThumb(media: c.item, showBadges: false)),
             ),
             title: Text(folder(c.item), maxLines: 2, overflow: TextOverflow.ellipsis),
-            subtitle: Text(c.item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(
+              details == null ? c.item.name : '${c.item.name}\n${details(c.item)}',
+              maxLines: details == null ? 1 : 2,
+              overflow: TextOverflow.ellipsis,
+            ),
             trailing: c.original
                 ? Chip(
-                    label: const Text('Original'),
+                    label: Text(originalLabel),
                     visualDensity: VisualDensity.compact,
                     backgroundColor: scheme.primaryContainer,
                   )
-                : const Chip(label: Text('Copy'), visualDensity: VisualDensity.compact),
+                : Chip(label: Text(otherLabel), visualDensity: VisualDensity.compact),
             onTap: () => _openCopy(context, c.item),
           ),
       ],
@@ -667,6 +701,7 @@ class _InfoSheetState extends State<_InfoSheet> {
         if (m.durationSec != null) _row('Duration', formatDuration(m.durationSec)),
         if (m.motionPhoto) _row('Motion photo', 'The original keeps the video'),
         if (_copies.isNotEmpty) _copiesSection(context, m),
+        if (_similar.isNotEmpty) _similarSection(context),
         _exifSection(context),
       ],
     );

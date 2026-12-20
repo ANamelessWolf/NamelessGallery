@@ -49,6 +49,8 @@ export const mediaQuerySchema = z.object({
   unknown: z.stringbool().optional(),
   /** true: only copies of another file (same content; the original is left out, see duplicates.ts). */
   duplicates: z.stringbool().optional(),
+  /** true: only worse versions of another photo (the best one is left out, see the `similar` command). */
+  similar: z.stringbool().optional(),
   root: z.string().optional(),
   inbox: z.stringbool().optional(),
   /** Files directly inside this root-relative folder (use with root). */
