@@ -139,9 +139,9 @@ npm run copy-metadata -- "C:\...\a.jpg" "C:\...\a_sharpened.jpg"          # prev
 npm run copy-metadata:apply -- "C:\...\a.jpg" "C:\...\a_sharpened.jpg"    # write
 ```
 
-- The edited photo's EXIF, XMP and IPTC are replaced with the original's: date, camera, location, people, characters, tags, description, rating. It also gets the original's modification date; Windows' creation date cannot be changed.
+- The edited photo's EXIF, XMP and IPTC are replaced with the original's: date, camera, location, people, characters, tags, description, rating. It also gets the original's modification date; Windows' creation date is the moment of the copy.
 - What describes the edited picture stays: pixels (checked after writing), size, orientation, color profile and content credentials (C2PA, "made with AI"). The embedded thumbnail is made again; motion photo tags are dropped.
-- The original is never modified. The untouched edited file is kept in `_Trash`, and undoing the operation puts it back exactly as it was.
+- The original is never modified. A copy of the untouched edited file is kept in `_Trash`, and undoing the operation puts it back exactly as it was.
 
 ## Sources and import
 

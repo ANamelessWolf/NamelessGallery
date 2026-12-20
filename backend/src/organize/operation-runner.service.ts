@@ -287,7 +287,6 @@ export class OperationRunnerService {
       await this.metadataCopy.restore(backup, abs);
       step.applied!.push('copied');
       await this.refresh(step.mediaId, root, path, hash, step);
-      await unlink(backup);
       return;
     }
     const from = step.copyFrom!;

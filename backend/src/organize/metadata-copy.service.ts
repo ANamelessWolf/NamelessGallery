@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { copyFile, mkdtemp, rm, stat, utimes } from 'node:fs/promises';
+import { copyFile, mkdtemp, rename, rm, stat, unlink, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import sharp from 'sharp';
@@ -44,8 +44,8 @@ export class MetadataCopyService {
   ) {}
 
   /**
-   * Works on a temporary copy, checks it, keeps the untouched file at `backup`
-   * and only then writes the result in place. Returns where the backup is
+   * Works on a temporary copy, checks it, copies the untouched file to
+   * `backup` and only then replaces it. Returns where the backup is
    * and whether the photo is now shown turned (its thumbnails are no longer right).
    */
   async apply(source: string, target: string, backup: string): Promise<{ backup: string; turned: boolean }> {
@@ -84,30 +84,35 @@ export class MetadataCopyService {
       );
       await this.checkPixels(target, work, dir);
 
+      const own = await stat(target);
       const kept = await safeCopy(target, backup, before);
-      await this.replace(work, target, kept);
-      const { atime, mtime } = await stat(source);
-      await utimes(target, atime, mtime);
+      await utimes(kept, own.atime, own.mtime);
+      await this.replace(work, target, await stat(source));
       return { backup: kept, turned: orientation !== frames[1].orientation };
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
   }
 
-  /** Puts the untouched file back. */
+  /** Puts the untouched file back and removes it from the trash. */
   async restore(backup: string, target: string): Promise<void> {
-    const { atime, mtime } = await stat(backup);
-    await this.replace(backup, target);
-    await utimes(target, atime, mtime);
+    await this.replace(backup, target, await stat(backup));
+    await unlink(backup);
   }
 
-  /** Same file, new content: Windows keeps its creation date. */
-  private async replace(from: string, target: string, fallback?: string): Promise<void> {
+  /**
+   * Replaces `target` in one step with a verified copy of `from`. A new file,
+   * because Docker does not let the app write over the ones Windows created nor
+   * set their dates; and never moving `target` away first, because Docker's
+   * Windows folders can then show the new content in the moved file.
+   */
+  private async replace(from: string, target: string, times: { atime: Date; mtime: Date }): Promise<void> {
+    const part = await safeCopy(from, `${target}.part`);
     try {
-      await copyFile(from, target);
-      if ((await hashFile(from)) !== (await hashFile(target))) throw new Error('The file was not written correctly');
+      await utimes(part, times.atime, times.mtime);
+      await rename(part, target);
     } catch (err) {
-      if (fallback) await copyFile(fallback, target);
+      await rm(part, { force: true });
       throw err;
     }
   }
