@@ -12,9 +12,15 @@
  *   node dist/cli.js set-dates [--apply] [--from OneDrive]
  *       write capture dates (JSON on stdin, see scripts/onedrive-dates.mjs) into
  *       files whose only date is their modification time.
+ *   node dist/cli.js google-json [folder] [--person "Google=Library"]... [--verbose] [--apply]
+ *       copy what the JSON files of a Google Photos export know (date, place,
+ *       description, people, favorite) into its photos, imported or not.
+ *       [folder] holds the export; default: the Secondary root.
  */
 import { Logger } from '@nestjs/common';
+import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { readdir, readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
 import { getModelToken } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
@@ -22,6 +28,10 @@ import { APP_CONFIG } from './config/config.module.js';
 import type { AppConfig } from './config/env.js';
 import { Media } from './database/schemas/media.schema.js';
 import { Operation } from './database/schemas/operation.schema.js';
+import { Contact } from './database/schemas/contact.schema.js';
+import { Tag } from './database/schemas/tag.schema.js';
+import type { Changes } from './organize/edit-state.js';
+import { googleChanges, mergeInfo, parseSidecar, personResolver, SidecarIndex, takeoutPath } from './organize/google-takeout.js';
 import { PlannerService, type Plan } from './organize/planner.service.js';
 import { MediaProcessingService } from './jobs/media-processing.service.js';
 import { runPool, SCAN_REPORT_KEY, ScannerService, type ScanReport } from './library/scanner.service.js';
@@ -39,17 +49,18 @@ async function main(argv: string[]) {
     return i >= 0 ? args[i + 1] : undefined;
   };
 
-  if (!command || !['sync', 'scan', 'thumbs', 'report', 'normalize', 'set-dates'].includes(command)) {
+  if (!command || !['sync', 'scan', 'thumbs', 'report', 'normalize', 'set-dates', 'google-json'].includes(command)) {
     console.log(
       'Usage: cli.js sync [--force] | scan [--force] [--root <name>] | thumbs --missing|--all | report\n' +
         '       cli.js normalize <folder> [--apply] [--root <name>]\n' +
-        '       cli.js set-dates [--apply] [--from <label>]   (JSON on stdin)',
+        '       cli.js set-dates [--apply] [--from <label>]   (JSON on stdin)\n' +
+        '       cli.js google-json [folder] [--person "Google=Library"]... [--verbose] [--apply]',
     );
     process.exitCode = 2;
     return;
   }
 
-  const app = await NestFactory.createApplicationContext(WorkerCoreModule, { logger: ['normalize', 'set-dates'].includes(command) ? ['warn', 'error'] : ['log', 'warn', 'error'] });
+  const app = await NestFactory.createApplicationContext(WorkerCoreModule, { logger: ['normalize', 'set-dates', 'google-json'].includes(command) ? ['warn', 'error'] : ['log', 'warn', 'error'] });
   try {
     if (command === 'sync') {
       await sync(app.get(JobsService), app.get(SettingsService), flag('force'));
@@ -81,6 +92,8 @@ async function main(argv: string[]) {
       const config = app.get<AppConfig>(APP_CONFIG);
       const operations = app.get<Model<Operation>>(getModelToken(Operation.name));
       await setDates(config, app.get(PlannerService), operations, option('from') ?? 'Windows', flag('apply'));
+    } else if (command === 'google-json') {
+      await googleJson(app, args, flag('verbose'), flag('apply'));
     } else if (command === 'normalize') {
       const folder = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--root');
       if (folder === undefined) throw new Error('Pass the folder to normalize');
@@ -215,6 +228,110 @@ async function setDates(
     return;
   }
   if (!plan.counts.metadata) return;
+  await runPlan(planner, operations, plan);
+}
+
+/**
+ * Copies what the JSON files of a Google Photos export know into its photos.
+ * Imported photos were moved and renamed: the import operations tell where
+ * each one came from. Files identical to one outside the export are left out,
+ * so they are still found as its copies.
+ */
+async function googleJson(app: INestApplicationContext, args: string[], verbose: boolean, apply: boolean) {
+  const config = app.get<AppConfig>(APP_CONFIG);
+  const media = app.get<Model<Media>>(getModelToken(Media.name));
+  const operations = app.get<Model<Operation>>(getModelToken(Operation.name));
+  const planner = app.get(PlannerService);
+  const folder = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--person');
+  const source = resolveFolder(config, folder ?? '', folder ? undefined : 'Secondary');
+
+  const index = new SidecarIndex();
+  const base = posix.join(config.roots[source.root], source.folder);
+  for (const entry of await readdir(base, { recursive: true, withFileTypes: true })) {
+    const path = posix.join(entry.parentPath, entry.name);
+    const key = takeoutPath(path);
+    if (!entry.isFile() || !key || !/\.json$/i.test(entry.name)) continue;
+    try {
+      const info = parseSidecar(JSON.parse(await readFile(path, 'utf8')));
+      if (info) index.add(key, info);
+    } catch (err) {
+      console.log(`Skipped ${path}: ${(err as Error).message}`);
+    }
+  }
+
+  // Where each photo of the export is now.
+  const origin = new Map<string, string>();
+  const imports = await operations.find({ kind: 'import', 'steps.move.fromPath': /Takeout\// }, { steps: 1 }).lean();
+  for (const op of imports) {
+    for (const step of op.steps) {
+      const key = step.status === 'done' && step.move ? takeoutPath(step.move.fromPath) : null;
+      if (key) origin.set(String(step.mediaId), key);
+    }
+  }
+  for (const doc of await media.find({ missing: false, path: /Takeout\// }, { path: 1 }).lean()) {
+    const key = takeoutPath(doc.path);
+    if (key) origin.set(String(doc._id), key);
+  }
+  const all = await media.find({ missing: false }).lean();
+  const byHash = new Map<string, typeof all>();
+  for (const doc of all) byHash.set(doc.hash, [...(byHash.get(doc.hash) ?? []), doc]);
+
+  const names = async (name: string, filter: object) =>
+    (await app.get<Model<{ name: string }>>(getModelToken(name)).find(filter, { name: 1 }).lean()).map((d) => d.name).filter(Boolean);
+  const overrides = new Map<string, string | null>();
+  args.forEach((a, i) => {
+    if (args[i - 1] !== '--person') return;
+    const at = a.indexOf('=');
+    if (at < 1) throw new Error('Use --person "Google name=Library name" (nothing after = leaves the person out)');
+    overrides.set(a.slice(0, at).trim(), a.slice(at + 1).trim() || null);
+  });
+  const resolvePerson = personResolver(await names(Tag.name, { kind: 'person' }), await names(Contact.name, {}), overrides);
+
+  const changes = new Map<string, Changes>();
+  const people = new Map<string, { as: string | null; files: number }>();
+  const totals = { dates: 0, locations: 0, descriptions: 0, people: 0, favorites: 0 };
+  const noJson: string[] = [];
+  let copiesSkipped = 0;
+  let exported = 0;
+  for (const group of byHash.values()) {
+    const ours = group.filter((d) => origin.has(String(d._id)));
+    if (!ours.length) continue;
+    exported += ours.length;
+    const infos = ours.map((d) => index.find(origin.get(String(d._id))!));
+    ours.forEach((d, i) => !infos[i] && noJson.push(origin.get(String(d._id))!));
+    const found = infos.filter((i) => i != null);
+    if (!found.length) continue;
+    const info = mergeInfo(found);
+    for (const doc of ours) {
+      const change = googleChanges(doc, info, resolvePerson, config.timeZone || 'UTC');
+      if (!change) continue;
+      if (ours.length < group.length) {
+        copiesSkipped++;
+        continue;
+      }
+      changes.set(String(doc._id), change);
+      if (change.takenAt) totals.dates++;
+      if (change.location) totals.locations++;
+      if (change.description) totals.descriptions++;
+      if (change.addPeople) totals.people++;
+      if (change.favorite) totals.favorites++;
+      for (const p of info.people) people.set(p, { as: resolvePerson(p), files: (people.get(p)?.files ?? 0) + 1 });
+      if (verbose) console.log(`${doc.path}  (${origin.get(String(doc._id))})\n  ${JSON.stringify(change)}`);
+    }
+  }
+
+  console.log(JSON.stringify({ jsonFiles: index.size, photosOfTheExport: exported, withoutJson: noJson.length, toWrite: changes.size, ...totals, skippedAsCopiesOfLibraryFiles: copiesSkipped }, null, 2));
+  if (verbose) for (const p of noJson) console.log(`No JSON: ${p}`);
+  for (const [name, p] of [...people].sort((a, b) => b[1].files - a[1].files)) console.log(`${p.files} file(s): ${name} -> ${p.as ?? '(left out)'}`);
+  if (!changes.size) return;
+  const plan = await planner.planEach(changes, `Google Photos details for ${changes.size} file(s)`, { from: 'google-json', files: changes.size });
+  const notes: Record<string, number> = {};
+  for (const item of plan.items) for (const n of [item.skipped, ...item.warnings]) if (n) notes[n] = (notes[n] ?? 0) + 1;
+  console.log(JSON.stringify({ summary: plan.summary, writes: plan.counts.metadata, moves: plan.counts.moves, notes, warnings: plan.warnings }, null, 2));
+  if (!apply) {
+    console.log('Preview only: pass --apply to write.');
+    return;
+  }
   await runPlan(planner, operations, plan);
 }
 

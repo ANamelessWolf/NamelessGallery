@@ -163,6 +163,13 @@ export class PlannerService {
     });
   }
 
+  /** Different metadata changes for each file, as one operation (e.g. what a Google Photos export knows). */
+  async planEach(entries: Map<string, Changes>, summary: string, request: Record<string, unknown>): Promise<Plan> {
+    const docs = await this.loadMedia([...entries.keys()]);
+    const items = await this.planItems(docs, (doc) => entries.get(String(doc._id))!, {});
+    return this.finish({ kind: 'bulk-edit', summary, request, items });
+  }
+
   private skippedItem(doc: MediaLean, reason: string): PlanItem {
     return {
       mediaId: String(doc._id),
@@ -202,7 +209,11 @@ export class PlannerService {
     });
   }
 
-  private async planItems(docs: MediaLean[], changes: Changes, options: { forceMove?: boolean }): Promise<PlanItem[]> {
+  private async planItems(
+    docs: MediaLean[],
+    changesOf: Changes | ((doc: MediaLean) => Changes),
+    options: { forceMove?: boolean },
+  ): Promise<PlanItem[]> {
     const [personKeys, characterKeys] = await Promise.all([this.keysOf('person'), this.keysOf('character')]);
     const taken = new Set<string>();
     const items: PlanItem[] = [];
@@ -223,6 +234,7 @@ export class PlannerService {
         item.skipped = 'File is missing from disk';
         continue;
       }
+      const changes = typeof changesOf === 'function' ? changesOf(doc) : changesOf;
       const before = stateOf(doc);
       const { after, warnings, placementRequested } = applyChanges(before, changes, { personKeys, characterKeys });
       item.warnings.push(...warnings);

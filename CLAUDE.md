@@ -57,6 +57,7 @@ npm run build:api    # same, API + web only: the worker keeps scanning
 npm run scan         # from the root: queue a scan in the worker and wait for its report (scan:full re-reads metadata)
 npm run normalize -- "<folder>"   # from the root (normalize:apply to run it): rename a folder's files to ddmmyyyy_Sub_Who_001.ext
 npm run onedrive-dates -- "<folder>"   # from the root, Windows (onedrive-dates:apply to write): copy OneDrive's "Date taken" into files without a date
+npm run google-json   # from the root (google-json:apply to write): copy dates, places, descriptions and people from a Google Takeout's .json files into its photos
 npm run clean:build   # from the root: down, rebuild images without cache, recreate containers (volumes are kept)
 ```
 

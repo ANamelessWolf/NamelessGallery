@@ -95,6 +95,23 @@ OneDrive recomputes its date when a file is uploaded again, so a file that lost 
 
 Windows only. `scripts/onedrive-dates.ps1` reads the date Windows reports for each photo of the folder and its subfolders (read-only; files outside OneDrive without a date give none). The worker's `set-dates` command then writes it only into files whose date comes from the modification time; files with a date of their own are skipped. With `--apply` it is one undoable operation. Run it before `npm run normalize` so the names get the real date.
 
+## Google Photos exports (Takeout)
+
+Google Takeout leaves what Google knows about each photo in a `.json` file next to it. `google-json` copies it into the photos of the export, also after they were imported (the import operations record where each file came from). The `.json` files must still be in the export folder.
+
+```bash
+npm run google-json                              # preview; the export is in the Secondary root
+npm run google-json -- --verbose                 # also list every file and its changes
+npm run google-json -- --person "Jenny=Jennifer Doe"   # Google's name = the library's name (nothing after "=" leaves the person out)
+npm run google-json:apply                        # write, with the same options, as one undoable operation
+```
+
+- Only what a file lacks is written: the date if it comes from the modification time, the location, the description, missing people and the favorite mark.
+- Google's dates are UTC; they are converted to the local time of `TZ`.
+- People get the name they have in the library or in the contacts when a single one fits; otherwise Google's name.
+- Identical files of the export (album and year folders) get the same data. A file that is also a copy of one outside the export is left alone, since writing would stop it from being found as a copy.
+- Names are not changed: run `npm run normalize` afterwards so they get the recovered date.
+
 ## Sources and import
 
 Sources come from the configuration: each inbox folder of the library root (`INBOX_FOLDERS`, e.g. `Camera Roll`) and each other root (e.g. `Videos`, `Secondary`). Per source the user sets:
