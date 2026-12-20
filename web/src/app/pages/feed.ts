@@ -52,7 +52,7 @@ export const FEED_PERIODS: Array<{ value: FeedPeriod | null; label: string; hint
     </div>
   `,
   styles: `
-    .feed { max-width: 620px; margin: 0 auto; display: grid; gap: 20px; }
+    .feed { max-width: 620px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
     .periods { display: flex; flex-wrap: wrap; gap: 8px; }
     .periods .chip { border: 1px solid var(--border); cursor: pointer; font: inherit; color: inherit; }
     .periods .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }

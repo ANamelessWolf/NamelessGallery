@@ -99,5 +99,7 @@
   max-width: 620px;
   margin: 0 auto;
   display: grid;
+  // Without the 0, the longest row of shortcuts widens every post.
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }

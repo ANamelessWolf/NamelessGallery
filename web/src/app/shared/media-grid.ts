@@ -31,7 +31,7 @@ import { Thumb } from './thumb';
     </div>
   `,
   styles: `
-    .grid { display: grid; gap: 3px; grid-template-columns: repeat(var(--grid-cols, 3), 1fr); }
+    .grid { display: grid; gap: 3px; grid-template-columns: repeat(var(--grid-cols, 3), minmax(0, 1fr)); }
     @media (min-width: 900px) { .grid { --grid-cols: 5; } }
     @media (min-width: 1400px) { .grid { --grid-cols: 6; } }
     .cell { position: relative; aspect-ratio: 1; padding: 0; border: 0; cursor: pointer; background: none; }
