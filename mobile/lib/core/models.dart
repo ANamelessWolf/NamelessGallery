@@ -43,6 +43,7 @@ class MediaItem {
     required this.thumbs,
     required this.fileUrl,
     required this.playbackUrl,
+    this.motionUrl,
     this.windowsPath,
     this.duplicate = false,
     this.similar = false,
@@ -80,6 +81,7 @@ class MediaItem {
       thumbs: MediaThumbs.fromJson(j['thumbs'] as Map<String, dynamic>),
       fileUrl: j['fileUrl'] as String,
       playbackUrl: j['playbackUrl'] as String?,
+      motionUrl: j['motionUrl'] as String?,
       windowsPath: j['windowsPath'] as String?,
       duplicate: j['duplicate'] as bool? ?? false,
       similar: j['similar'] as bool? ?? false,
@@ -116,6 +118,9 @@ class MediaItem {
   final bool inbox;
   final MediaThumbs thumbs;
   final String fileUrl;
+
+  /// Short video inside a motion photo; null for other files.
+  final String? motionUrl;
   final String? playbackUrl;
 
   /// Full path on the PC; only in the details endpoint (`GET /media/:id`).

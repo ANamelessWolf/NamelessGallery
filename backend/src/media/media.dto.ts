@@ -34,6 +34,8 @@ export interface MediaDto {
   thumbs: { small: string; medium: string; large: string };
   /** Original file. */
   fileUrl: string;
+  /** Short video inside a motion photo; null for other files. */
+  motionUrl: string | null;
   /** Best playable URL for videos (H.264 copy when the original is HEVC), null while transcoding. */
   playbackUrl: string | null;
   needsTranscode: boolean;
@@ -86,6 +88,7 @@ export function toMediaDto(doc: MediaLike): MediaDto {
       large: `${base}/thumb?size=1600&v=${v}`,
     },
     fileUrl,
+    motionUrl: doc.motionPhoto ? `${base}/motion?v=${v}` : null,
     // Videos always play from the original (no converted copies are made).
     playbackUrl: doc.type === 'video' ? fileUrl : null,
     needsTranscode: doc.needsTranscode,

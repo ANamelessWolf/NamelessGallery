@@ -10,6 +10,7 @@ import { closestThumbSize, ThumbsService } from '../thumbs/thumbs.service.js';
 import { exifTable } from './exif-table.js';
 import { sendFile } from './file-streaming.js';
 import { mediaQuerySchema, type MediaQuery } from './media-query.js';
+import { MotionVideoService } from './motion-video.service.js';
 import { MediaService } from './media.service.js';
 
 const IMMUTABLE = 'private, max-age=31536000, immutable';
@@ -22,6 +23,7 @@ export class MediaController {
     private readonly thumbs: ThumbsService,
     private readonly jobs: JobsService,
     private readonly metadata: MetadataService,
+    private readonly motionVideo: MotionVideoService,
   ) {}
 
   @Get()
@@ -74,6 +76,21 @@ export class MediaController {
       throw new NotFoundException('Thumbnail not ready');
     }
     await sendFile(req, res, path, { contentType: 'image/webp', cacheControl: IMMUTABLE });
+  }
+
+  /** The short video inside a motion photo. Supports Range. The photo is only read. */
+  @Get(':id/motion')
+  async motion(@Param('id') id: string, @Req() req: Request, @Res() res: Response) {
+    const doc = await this.media.findDoc(id);
+    if (doc.missing) throw new NotFoundException('File is missing from disk');
+    if (!doc.motionPhoto) throw new NotFoundException('Not a motion photo');
+    const clip = await this.motionVideo.extract(this.library.absPath(doc.root, doc.path), doc.hash);
+    if (!clip) throw new NotFoundException('This photo has no video inside');
+    await sendFile(req, res, clip, {
+      contentType: 'video/mp4',
+      cacheControl: 'private, max-age=3600',
+      downloadName: doc.name.replace(/\.[^.]+$/, '') + '.mp4',
+    });
   }
 
   /** Original file. Supports Range for video seeking. No converted copies are made. */

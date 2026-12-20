@@ -209,6 +209,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   : _PhotoPage(
                       key: ValueKey(item.id),
                       media: item,
+                      active: i == _index,
+                      chrome: _chrome,
                       onZoomChanged: (z) {
                         if (i == _index && z != _zoomed) setState(() => _zoomed = z);
                       },
@@ -228,9 +230,22 @@ const _decodableOriginals = {'jpg', 'jpeg', 'jpe', 'png', 'webp', 'gif', 'bmp'};
 /// edge color: pinch, double tap to zoom in / out, pan while zoomed.
 /// Past 1.5x the original file replaces the 1600 px preview (when Flutter
 /// can decode it), so details stay sharp.
+/// Motion photos play their clip over the photo: Motion button or long press.
 class _PhotoPage extends StatefulWidget {
-  const _PhotoPage({super.key, required this.media, required this.onZoomChanged});
+  const _PhotoPage({
+    super.key,
+    required this.media,
+    required this.active,
+    required this.chrome,
+    required this.onZoomChanged,
+  });
   final MediaItem media;
+
+  /// The page on screen; a motion photo's clip stops when it is not.
+  final bool active;
+
+  /// Whether the buttons are shown.
+  final bool chrome;
   final ValueChanged<bool> onZoomChanged;
 
   @override
@@ -250,6 +265,58 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
   Offset _doubleTapAt = Offset.zero;
   bool _zoomed = false;
   bool _original = false;
+
+  /// Clip of a motion photo, while it loads or plays.
+  VideoPlayerController? _motion;
+
+  Future<void> _playMotion() async {
+    final url = widget.media.motionUrl;
+    if (url == null || _motion != null) return;
+    final session = context.read<Session>();
+    final motion = VideoPlayerController.networkUrl(
+      Uri.parse(session.resolve(url)),
+      httpHeaders: session.authHeaders,
+    );
+    setState(() => _motion = motion);
+    try {
+      await motion.initialize();
+      // Stopped, or swiped away, while it loaded.
+      if (!mounted || _motion != motion) return;
+      motion.addListener(() {
+        if (_motion != motion) return;
+        if (motion.value.isCompleted) _stopMotion();
+        if (motion.value.hasError) _motionFailed();
+      });
+      setState(() {});
+      await motion.play();
+    } catch (_) {
+      if (mounted && _motion == motion) _motionFailed();
+    }
+  }
+
+  void _motionFailed() {
+    _stopMotion();
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Could not play this photo's video")));
+  }
+
+  /// Back to the still photo.
+  void _stopMotion() {
+    final motion = _motion;
+    if (motion == null) return;
+    setState(() => _motion = null);
+    // After this frame: the player may still be on screen, or calling its listeners.
+    WidgetsBinding.instance.addPostFrameCallback((_) => motion.dispose());
+  }
+
+  @override
+  void didUpdateWidget(covariant _PhotoPage old) {
+    super.didUpdateWidget(old);
+    if (!widget.active && _motion != null) {
+      final motion = _motion!;
+      _motion = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => motion.dispose());
+    }
+  }
 
   /// Average color of the photo's border (from the small thumbnail).
   Color? _background;
@@ -280,6 +347,7 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
 
   @override
   void dispose() {
+    _motion?.dispose();
     _transform.dispose();
     _animation.dispose();
     super.dispose();
@@ -314,12 +382,20 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
     final media = widget.media;
     final session = context.read<Session>();
     final w = media.width;
-    return AnimatedContainer(
+    final motion = _motion;
+    final playing = motion != null && motion.value.isInitialized;
+    final photo = AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       color: _background ?? Colors.black,
       child: GestureDetector(
         onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
         onDoubleTap: _onDoubleTap,
+        onLongPress: media.motionUrl == null
+            ? null
+            : () {
+                HapticFeedback.mediumImpact();
+                _playMotion();
+              },
         child: InteractiveViewer(
           transformationController: _transform,
           maxScale: 8,
@@ -350,6 +426,13 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
                             frame == null && !sync ? const SizedBox.shrink() : child,
                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
+                    if (playing)
+                      ColoredBox(
+                        color: _background ?? Colors.black,
+                        child: Center(
+                          child: AspectRatio(aspectRatio: motion.value.aspectRatio, child: VideoPlayer(motion)),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -357,6 +440,33 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
           ),
         ),
       ),
+    );
+    if (media.motionUrl == null) return photo;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        photo,
+        if (widget.chrome || motion != null)
+          SafeArea(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 24),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+                  onPressed: motion == null ? _playMotion : _stopMotion,
+                  icon: motion != null && !playing
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : Icon(playing ? Icons.stop : Icons.motion_photos_on_outlined, size: 20),
+                  label: Text(playing ? 'Stop' : 'Motion'),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -699,7 +809,7 @@ class _InfoSheetState extends State<_InfoSheet> {
           ),
         if (m.width != null) _row('Size', '${m.width} × ${m.height} · ${formatBytes(m.sizeBytes)}'),
         if (m.durationSec != null) _row('Duration', formatDuration(m.durationSec)),
-        if (m.motionPhoto) _row('Motion photo', 'The original keeps the video'),
+        if (m.motionPhoto) _row('Motion photo', 'Yes (its video is inside the file)'),
         if (_copies.isNotEmpty) _copiesSection(context, m),
         if (_similar.isNotEmpty) _similarSection(context),
         _exifSection(context),

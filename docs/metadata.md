@@ -19,7 +19,7 @@ Reading:
 - A folder named after a character is the primary tag and stays in `characters` (people are never the primary tag).
 - Date fallback: EXIF/QuickTime → file name (`20251102_141501`) → file mtime. `takenAtSource` records which one was used.
 - Width/height are swapped for EXIF orientations 5–8 and video rotation 90/270.
-- Motion photos (Samsung/Google) are detected from `MotionPhoto`, `MicroVideo` or the embedded video trailer.
+- Motion photos (Samsung/Google) are detected from `MotionPhoto`, `MicroVideo` or the embedded video trailer. The viewers play the clip with their Motion button.
 
 Writing (organize, see [operations.md](operations.md)):
 

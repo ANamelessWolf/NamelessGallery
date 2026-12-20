@@ -30,6 +30,8 @@ export interface Media {
   thumbsReady: boolean;
   thumbs: { small: string; medium: string; large: string };
   fileUrl: string;
+  /** Short video inside a motion photo; null for other files. */
+  motionUrl: string | null;
   playbackUrl: string | null;
   needsTranscode: boolean;
   duplicates?: number;

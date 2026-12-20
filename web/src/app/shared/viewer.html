@@ -27,9 +27,34 @@
           </div>
         }
       } @else {
-        <img [src]="m.thumbs.large" [alt]="m.name" (click)="$event.stopPropagation()" />
+        <div class="photo" [class.playing]="motion()?.state === 'playing'" (click)="$event.stopPropagation()">
+          <img [src]="m.thumbs.large" [alt]="m.name" />
+          @if (m.motionUrl && motion()?.id === m.id && motion()?.state !== 'failed') {
+            <video
+              [src]="m.motionUrl"
+              autoplay
+              playsinline
+              (playing)="onMotionPlaying($event, m.id)"
+              (ended)="motion.set(null)"
+              (error)="motion.set({ id: m.id, state: 'failed' })"
+            ></video>
+          }
+        </div>
       }
     </div>
+    @if (m.motionUrl) {
+      <div class="motion">
+        <button type="button" [class.on]="motion()?.state === 'playing'" title="Play the motion photo (M)" (click)="toggleMotion(m)">
+          {{ motion()?.state === 'loading' ? '◌ Loading…' : motion()?.state === 'playing' ? '■ Stop' : '◉ Motion' }}
+        </button>
+        @if (motion()?.state === 'failed') {
+          <span role="alert">
+            This browser cannot play this clip (it may be HEVC).
+            <a [href]="m.motionUrl" [attr.download]="m.name + '.mp4'">Download it</a>
+          </span>
+        }
+      </div>
+    }
 
     <button type="button" class="icon close" (click)="close()" aria-label="Close">✕</button>
     @if (hasPrev()) {
@@ -100,7 +125,7 @@
           }
           @if (m.motionPhoto) {
             <dt>Motion photo</dt>
-            <dd>Yes (the original keeps the video)</dd>
+            <dd>Yes (its video is inside the file)</dd>
           }
           @if (m.tooDeep) {
             <dt>Warning</dt>

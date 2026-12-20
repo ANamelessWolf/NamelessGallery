@@ -34,9 +34,10 @@ Android QR payload: `namelessgallery://pair?server=<url-encoded base URL>&token=
 | GET | `/media/:id/exif` | | Every metadata tag ExifTool reads from the file (EXIF, XMP, IPTC, maker notes, file info): `{ items: [{ name, value }] }` in ExifTool's order, values as text (long ones cut at 500 characters). Read only |
 | GET | `/media/:id/thumb` | `size` (320, 640, 1600 — rounded up) | WebP. `404` while not generated (it is queued with priority) |
 | GET | `/media/:id/file` | | Original file. Supports `Range`. No converted copies are made (HEVC plays only where the browser or the phone supports it) |
+| GET | `/media/:id/motion` | | The short video inside a motion photo (MP4, H.264 or HEVC as the phone recorded it). Supports `Range`. `404` when the photo has none. It is copied to a temporary folder of the API; the photo is only read |
 | GET | `/map` | `bbox`, `zoom` | Clusters `{ lat, lng, count, cover, placeName, bbox }` (phase 2) |
 
-Media item (`MediaDto`): `id, type, root, path, name, category, subcategory, primaryTag, tags, people, characters, description, favorite, rating, takenAt, takenAtOffset, location {lat,lng}, placeName, width, height, durationSec, sizeBytes, motionPhoto, inbox, tooDeep, thumbsReady, thumbs {small, medium, large}, fileUrl, playbackUrl` (= `fileUrl` for videos), `needsTranscode` (HEVC or another codec some browsers cannot play).
+Media item (`MediaDto`): `id, type, root, path, name, category, subcategory, primaryTag, tags, people, characters, description, favorite, rating, takenAt, takenAtOffset, location {lat,lng}, placeName, width, height, durationSec, sizeBytes, motionPhoto, inbox, tooDeep, thumbsReady, thumbs {small, medium, large}, fileUrl, motionUrl` (motion photos only, else `null`)`, playbackUrl` (= `fileUrl` for videos), `needsTranscode` (HEVC or another codec some browsers cannot play).
 
 URLs in DTOs are relative to the server and include a content-hash version, so clients can cache them forever.
 

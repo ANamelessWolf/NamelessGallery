@@ -36,6 +36,8 @@ export class Viewer {
   readonly showInfo = signal(true);
   /** Id of a video this browser cannot decode (e.g. HEVC without system support). */
   readonly unplayable = signal<string | null>(null);
+  /** Motion photo whose clip is on: loading until its first frame, then playing over the photo. */
+  readonly motion = signal<{ id: string; state: 'loading' | 'playing' | 'failed' } | null>(null);
   /** Fresh details (duplicates count, Windows path) for the current item. */
   readonly details = signal<Media | null>(null);
   private readonly copies = signal<MediaVersion[]>([]);
@@ -55,6 +57,12 @@ export class Viewer {
   private readonly reloadTick = signal(0);
 
   constructor() {
+    const currentId = computed(() => this.current()?.id);
+    // Another photo, or the viewer closed: the clip stops.
+    effect(() => {
+      currentId();
+      this.motion.set(null);
+    });
     effect((onCleanup) => {
       const m = this.current();
       this.reloadTick();
@@ -75,6 +83,16 @@ export class Viewer {
   checkDecodable(event: Event, id: string): void {
     const video = event.target as HTMLVideoElement;
     if (video.videoWidth === 0) this.unplayable.set(id);
+  }
+  toggleMotion(m: Media): void {
+    const on = this.motion()?.id === m.id && this.motion()?.state !== 'failed';
+    this.motion.set(on ? null : { id: m.id, state: 'loading' });
+  }
+
+  /** Some browsers play the sound of an HEVC clip without its picture: no width. */
+  onMotionPlaying(event: Event, id: string): void {
+    const ok = (event.target as HTMLVideoElement).videoWidth > 0;
+    if (this.motion()?.id === id) this.motion.set({ id, state: ok ? 'playing' : 'failed' });
   }
   readonly copied = signal(false);
 
@@ -130,6 +148,7 @@ export class Viewer {
     if (event.key === 'Escape') this.close();
     else if (event.key === 'ArrowLeft') this.prev();
     else if (event.key === 'ArrowRight') this.next();
+    else if (event.key === 'm' && this.media()?.motionUrl) this.toggleMotion(this.media()!);
     else if (event.key === 'i') this.showInfo.update((v) => !v);
   }
 }
