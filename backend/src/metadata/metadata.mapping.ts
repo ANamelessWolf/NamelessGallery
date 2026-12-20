@@ -43,6 +43,15 @@ export function splitXpKeywords(value: unknown): string[] {
   return toStringList(value).flatMap((v) => v.split(';').map((s) => s.trim()));
 }
 
+/** `text` with its emoji cut to 16 bits, as ExifTool wrote them into XPKeywords before exiftool-config.ts. */
+const cutTo16Bits = (text: string) => Array.from(text, (c) => String.fromCharCode(c.codePointAt(0)! & 0xffff)).join('');
+
+/** Windows keywords, without the damaged copies of names the file also has intact. */
+function windowsKeywords(value: unknown, names: string[]): string[] {
+  const damaged = new Set(names.map(cutTo16Bits).filter((cut, i) => cut !== names[i]));
+  return splitXpKeywords(value).filter((k) => !damaged.has(k));
+}
+
 /** Root of the keyword hierarchy that holds characters: "Characters|Asuka Langley". */
 export const CHARACTER_ROOT = 'Characters';
 
@@ -129,11 +138,8 @@ export function isRotated(orientation: unknown, rotation?: unknown): boolean {
 export function normalizeMetadata(raw: RawTags, ctx: { type: MediaType; fileName: string; mtime: Date }): NormalizedMetadata {
   const people = dedupeCaseInsensitive(toStringList(raw.PersonInImage));
   const peopleKeys = new Set(people.map((p) => p.toLowerCase()));
-  const subjects = dedupeCaseInsensitive([
-    ...toStringList(raw.Subject),
-    ...toStringList(raw.Keywords),
-    ...splitXpKeywords(raw.XPKeywords),
-  ]);
+  const names = [...toStringList(raw.Subject), ...toStringList(raw.Keywords)];
+  const subjects = dedupeCaseInsensitive([...names, ...windowsKeywords(raw.XPKeywords, names)]);
   const characters = charactersFromHierarchy(raw.HierarchicalSubject).filter((c) => !peopleKeys.has(c.toLowerCase()));
   const characterKeys = new Set(characters.map((c) => c.toLowerCase()));
   // Apps that write hierarchies may also add the parent level ("Characters") as a plain keyword.

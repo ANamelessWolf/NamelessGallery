@@ -3,6 +3,7 @@ import { ExifTool } from 'exiftool-vendored';
 import { InjectConfig } from '../config/config.module.js';
 import type { AppConfig } from '../config/env.js';
 import type { MediaType } from '../common/media-types.js';
+import { exiftoolArgs } from './exiftool-config.js';
 import { normalizeMetadata, type NormalizedMetadata, type RawTags } from './metadata.mapping.js';
 
 /**
@@ -12,10 +13,12 @@ import { normalizeMetadata, type NormalizedMetadata, type RawTags } from './meta
 @Injectable()
 export class MetadataService implements OnModuleDestroy {
   private readonly logger = new Logger(MetadataService.name);
+  private readonly args = exiftoolArgs();
   readonly exiftool: ExifTool;
 
   constructor(@InjectConfig() config: AppConfig) {
     this.exiftool = new ExifTool({
+      exiftoolArgs: this.args,
       maxProcs: Math.max(2, config.workerConcurrency),
       taskTimeoutMillis: 60_000,
       // QuickTime dates are UTC by spec.
@@ -32,7 +35,7 @@ export class MetadataService implements OnModuleDestroy {
    * takes minutes, and a task that times out is abandoned while ExifTool keeps
    * writing: the step would read as failed with the file half rewritten.
    */
-  readonly writer = new ExifTool({ maxProcs: 1, taskTimeoutMillis: 30 * 60_000 });
+  readonly writer = new ExifTool({ exiftoolArgs: this.args, maxProcs: 1, taskTimeoutMillis: 30 * 60_000 });
 
   async readRaw(path: string): Promise<RawTags> {
     return (await this.exiftool.read(path)) as unknown as RawTags;

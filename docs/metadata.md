@@ -14,7 +14,7 @@ Samsung Gallery keeps its tags in the app's own database (according to community
 
 Reading:
 
-- `tags` = `dc:subject` ∪ IPTC `Keywords` ∪ `XPKeywords` − `PersonInImage` − characters, de-duplicated case-insensitively; the folder's primary tag goes first.
+- `tags` = `dc:subject` ∪ IPTC `Keywords` ∪ `XPKeywords` − `PersonInImage` − characters, de-duplicated case-insensitively; the folder's primary tag goes first. `XPKeywords` is read and written as UTF-16 (`exiftool-config.ts`); ExifTool's own UCS-2 cuts emoji to 16 bits, and such cut copies of an intact name are ignored.
 - `characters` = last level of each `lr:hierarchicalSubject` entry under `Characters|` (Lightroom, digiKam and similar apps show them as a keyword tree). The plain `Characters` keyword those apps may add is dropped.
 - A folder named after a character is the primary tag and stays in `characters` (people are never the primary tag).
 - Date fallback: EXIF/QuickTime → file name (`20251102_141501`) → file mtime. `takenAtSource` records which one was used.
