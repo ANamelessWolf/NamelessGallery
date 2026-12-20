@@ -265,7 +265,8 @@ export class OperationRunnerService {
     } catch (error) {
       const rest = withoutExifTags(tags);
       if (!isDamagedExifError(error) || Object.keys(rest).length === Object.keys(tags).length) throw error;
-      const current = (await this.metadata.exiftool.read(abs)) as { XPKeywords?: unknown; ImageDescription?: unknown };
+      // Only what the EXIF block itself says: a date in XMP can be replaced.
+      const current = (await this.metadata.exiftool.readRaw(abs, { readArgs: ['-EXIF:all'] })) as Parameters<typeof exifFallbackProblem>[1];
       const problem = exifFallbackProblem(tags, current, dateChanged);
       if (problem) throw new Error(`The file's EXIF block is damaged: ${problem}`);
       this.logger.warn(`Damaged EXIF in ${abs}: wrote XMP and IPTC only`);

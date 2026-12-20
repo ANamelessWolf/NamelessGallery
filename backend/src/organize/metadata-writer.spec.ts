@@ -31,10 +31,24 @@ describe('damaged EXIF fallback', () => {
 
   it('refuses when the date changes or old Windows keywords would come back', () => {
     const dated = tagsToWrite({ takenAt: '2026-09-19T16:15:34.000Z', takenAtOffset: null }, jpeg);
-    expect(exifFallbackProblem(dated, {}, true)).toMatch(/date/);
+    expect(exifFallbackProblem(dated, { DateTimeOriginal: '2026:01:01 00:00:00' }, true)).toMatch(/date/);
 
     const tags = tagsToWrite({ tags: ['Concerts'], people: [], characters: [] }, jpeg);
     expect(exifFallbackProblem(tags, { XPKeywords: 'Devotchka 2026' }, false)).toMatch(/XPKeywords/);
+  });
+});
+
+describe('dates without EXIF', () => {
+  const date = { takenAt: '2012-06-08T18:53:18.000Z', takenAtOffset: '-05:00' };
+
+  it('writes the date of a GIF to XMP', () => {
+    expect(tagsToWrite(date, { path: 'a.GIF', type: 'image' })).toEqual({ 'XMP-exif:DateTimeOriginal': '2012:06:08 13:53:18-05:00' });
+  });
+
+  it('writes it to XMP when a damaged EXIF block has none', () => {
+    const tags = tagsToWrite(date, jpeg);
+    expect(exifFallbackProblem(tags, {}, true)).toBeNull();
+    expect(withoutExifTags(tags)).toEqual({ 'XMP-exif:DateTimeOriginal': '2012:06:08 13:53:18-05:00' });
   });
 });
 

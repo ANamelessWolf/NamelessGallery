@@ -61,6 +61,11 @@ export function hasNormalizedName(fileName: string, base: string): boolean {
   return stem.startsWith(prefix) && /^\d{3,}$/.test(stem.slice(prefix.length));
 }
 
+/** Whether `fileName` has the shape of a normalized name, with any date. */
+export function looksNormalized(fileName: string): boolean {
+  return /^\d{8}(?:_[A-Za-z0-9]+)*_\d{3,}(?: \(\d+\))?\.[^.]+$/.test(fileName);
+}
+
 /**
  * First free normalized name in `folder` (root-relative, "" = top). `isTaken`
  * says whether a root-relative path is used (on disk or by this plan).

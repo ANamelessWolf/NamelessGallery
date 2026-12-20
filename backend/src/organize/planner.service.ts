@@ -20,7 +20,7 @@ import { canWriteMetadata } from './metadata-writer.js';
 import { cropPixels, editedName, outputSize, type EditRequest } from './edit-geometry.js';
 import { isHeic } from '../common/media-types.js';
 import { correctedExtensionOf } from '../common/file-signature.js';
-import { freeNormalizedPath, hasNormalizedName, normalizedBase } from './file-naming.js';
+import { freeNormalizedPath, hasNormalizedName, looksNormalized, normalizedBase } from './file-naming.js';
 
 export const MAX_PLAN_ITEMS = 5000;
 
@@ -329,6 +329,8 @@ export class PlannerService {
       const state = stateOf(doc);
       if (this.library.isTrashPath(doc.path)) item.skipped = 'In the trash';
       else if (hasNormalizedName(doc.name, normalizedBase(state))) item.skipped = 'Already normalized';
+      // The modification time changes when a file is copied or written: no reason to replace the date in its name.
+      else if (doc.takenAtSource === 'mtime' && looksNormalized(doc.name)) item.skipped = 'No date of its own: keeps its name';
       else item.to = await this.normalizedTarget(doc, state, { root: doc.root, path: doc.path }, taken);
     }
     return this.finish({

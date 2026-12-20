@@ -23,6 +23,8 @@ const isJpeg = (path: string) => /\.jpe?g$/i.test(path);
 /** "YYYY-MM-DDTHH:mm:ss" -> "YYYY:MM:DD HH:mm:ss" */
 const exifDate = (wall: string) => wall.replace(/^(\d{4})-(\d{2})-(\d{2})T/, '$1:$2:$3 ');
 
+const XMP_DATE = 'XMP-exif:DateTimeOriginal';
+
 export type WriteTags = Record<string, string | number | string[] | null>;
 
 /**
@@ -78,6 +80,9 @@ export function tagsToWrite(
       out['QuickTime:CreateDate'] = utc;
       out['QuickTime:MediaCreateDate'] = utc;
       out['Keys:CreationDate'] = `${exifDate(wallTime(fields.takenAt, offset ?? '+00:00'))}${offset ?? '+00:00'}`;
+    } else if (/\.gif$/i.test(ctx.path)) {
+      // A GIF has no EXIF block: ExifTool would ignore those tags without an error.
+      out[XMP_DATE] = `${exifDate(wallTime(fields.takenAt, offset))}${offset ?? ''}`;
     } else {
       const wall = exifDate(wallTime(fields.takenAt, offset));
       out['EXIF:DateTimeOriginal'] = wall;
@@ -136,23 +141,27 @@ export function isDamagedExifError(error: unknown): boolean {
 
 const isExifTag = (key: string) => key.startsWith('EXIF:') || key.startsWith('GPS') || key === 'XPKeywords';
 
-/** The tags without the ones stored in the EXIF block. */
+/** The tags without the ones stored in the EXIF block; the date goes to XMP instead. */
 export function withoutExifTags(tags: WriteTags): WriteTags {
-  return Object.fromEntries(Object.entries(tags).filter(([key]) => !isExifTag(key)));
+  const rest = Object.fromEntries(Object.entries(tags).filter(([key]) => !isExifTag(key)));
+  const date = tags['EXIF:DateTimeOriginal'];
+  if (date) rest[XMP_DATE] = `${date}${tags['EXIF:OffsetTimeOriginal'] ?? ''}`;
+  return rest;
 }
 
 /**
  * Why the EXIF tags can't simply be left out, or null when they can. Leaving
  * them out is safe only when nothing would be lost or come back: the date is
- * not changing, and the file's Windows keywords / description already say what
+ * not changing or EXIF has none (XMP then holds it), and the file's Windows keywords / description already say what
  * would be written (the scan reads them back).
  */
 export function exifFallbackProblem(
   tags: WriteTags,
-  current: { XPKeywords?: unknown; ImageDescription?: unknown },
+  current: { XPKeywords?: unknown; ImageDescription?: unknown; DateTimeOriginal?: unknown; CreateDate?: unknown },
   dateChanged: boolean,
 ): string | null {
-  if (dateChanged && Object.keys(tags).some((k) => k.startsWith('EXIF:DateTime') || k === 'EXIF:CreateDate')) {
+  const hasDate = current.DateTimeOriginal != null || current.CreateDate != null;
+  if (dateChanged && hasDate && Object.keys(tags).some((k) => k.startsWith('EXIF:DateTime') || k === 'EXIF:CreateDate')) {
     return 'its date is stored there and cannot be changed';
   }
   if (Object.keys(tags).some((k) => k.startsWith('GPS'))) {
