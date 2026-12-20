@@ -54,27 +54,35 @@ import { Thumb } from '../shared/thumb';
       </div>
 
       <div class="chips">
+        <button type="button" class="chip" [class.active]="isUntagged()" title="No tags, people or characters yet" (click)="toggleUntagged()">
+          Untagged
+        </button>
         <button type="button" class="chip" [class.active]="only() === 'duplicates'" title="Files with the same content: the original and its copies" (click)="toggleOnly('duplicates')">
-            Duplicates
-          </button>
+          Duplicates
+        </button>
         <button type="button" class="chip" [class.active]="only() === 'similar'" title="The same photo saved twice: the best version and the similar ones (recompressed, smaller or with other light)" (click)="toggleOnly('similar')">
-            Similar
+          Similar
+        </button>
+        @for (t of p.tags; track t.name) {
+          <button type="button" class="chip" [class.active]="activeTags().includes(t.name)" (click)="toggleTag(t.name)">
+            #{{ t.name }} <small class="muted">{{ t.count }}</small>
           </button>
-          @for (t of p.tags; track t.name) {
-            <button type="button" class="chip" [class.active]="activeTags().includes(t.name)" (click)="toggleTag(t.name)">
-              #{{ t.name }} <small class="muted">{{ t.count }}</small>
-            </button>
-          }
-          @for (person of p.people; track person.name) {
-            <button type="button" class="chip person" [class.active]="activePerson() === person.name" (click)="togglePerson(person.name)">
-              {{ person.name }} <small class="muted">{{ person.count }}</small>
-            </button>
-          }
-          @for (c of p.characters ?? []; track c.name) {
-            <button type="button" class="chip character" [class.active]="activeCharacter() === c.name" (click)="toggleCharacter(c.name)">
-              🎭 {{ c.name }} <small class="muted">{{ c.count }}</small>
-            </button>
-          }
+        }
+      </div>
+      <div class="chips">
+        <button type="button" class="chip" [class.active]="isUnknown()" title="No people or characters yet" (click)="toggleUnknown()">
+          Unknown
+        </button>
+        @for (person of p.people; track person.name) {
+          <button type="button" class="chip person" [class.active]="activePerson() === person.name" (click)="togglePerson(person.name)">
+            {{ person.name }} <small class="muted">{{ person.count }}</small>
+          </button>
+        }
+        @for (c of p.characters ?? []; track c.name) {
+          <button type="button" class="chip character" [class.active]="activeCharacter() === c.name" (click)="toggleCharacter(c.name)">
+            🎭 {{ c.name }} <small class="muted">{{ c.count }}</small>
+          </button>
+        }
       </div>
 
       <div class="view-bar">
@@ -130,6 +138,12 @@ export class Profile {
   /** 'duplicates' or 'similar': only copies, or only worse versions of another photo. */
   readonly only = input<string | undefined>();
 
+  /** 'true': only files without any name, or without people and characters. */
+  readonly untagged = input<string | undefined>();
+  readonly unknown = input<string | undefined>();
+  readonly isUntagged = computed(() => this.untagged() === 'true');
+  readonly isUnknown = computed(() => this.unknown() === 'true');
+
   readonly noSub = NO_SUBCATEGORY;
   /** Grid or feed (posts with quick classification); remembered in this tab. */
   readonly feedView = signal(sessionStorage.getItem('profileView') === 'feed');
@@ -165,6 +179,8 @@ export class Profile {
         tags: this.activeTags(),
         person: this.activePerson() ? [this.activePerson()!] : [],
         character: this.activeCharacter() ? [this.activeCharacter()!] : [],
+        untagged: this.isUntagged() || undefined,
+        unknown: this.isUnknown() || undefined,
         duplicates: this.only() === 'duplicates' || undefined,
         similar: this.only() === 'similar' || undefined,
         withOriginals: !!this.only() || undefined,
@@ -189,6 +205,8 @@ export class Profile {
       this.person();
       this.character();
       this.only();
+      this.isUntagged();
+      this.isUnknown();
       untracked(() => {
         this.list.reset();
         this.list.loadMore();
@@ -201,19 +219,38 @@ export class Profile {
     const set = new Set(this.activeTags());
     if (set.has(tag)) set.delete(tag);
     else set.add(tag);
-    void this.router.navigate([], { queryParams: { tags: [...set].join(',') || null }, queryParamsHandling: 'merge' });
+    void this.router.navigate([], { queryParams: { tags: [...set].join(',') || null, untagged: null }, queryParamsHandling: 'merge' });
   }
 
   togglePerson(person: string): void {
     void this.router.navigate([], {
-      queryParams: { person: this.activePerson() === person ? null : person },
+      queryParams: { person: this.activePerson() === person ? null : person, untagged: null, unknown: null },
       queryParamsHandling: 'merge',
     });
   }
 
   toggleCharacter(character: string): void {
     void this.router.navigate([], {
-      queryParams: { character: this.activeCharacter() === character ? null : character },
+      queryParams: { character: this.activeCharacter() === character ? null : character, untagged: null, unknown: null },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  /** Untagged files carry no names, so the name filters are cleared. The feed, to classify them. */
+  toggleUntagged(): void {
+    const on = !this.isUntagged();
+    if (on) this.setView(true);
+    void this.router.navigate([], {
+      queryParams: on ? { untagged: 'true', tags: null, person: null, character: null } : { untagged: null },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  toggleUnknown(): void {
+    const on = !this.isUnknown();
+    if (on) this.setView(true);
+    void this.router.navigate([], {
+      queryParams: on ? { unknown: 'true', person: null, character: null } : { unknown: null },
       queryParamsHandling: 'merge',
     });
   }

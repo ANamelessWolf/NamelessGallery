@@ -93,6 +93,10 @@ export interface CategoryProfile {
 }
 
 export interface MediaFilters {
+  /** Only files without tags, people or characters. */
+  untagged?: boolean;
+  /** Only files without people or characters. */
+  unknown?: boolean;
   /** Only copies of another file. */
   duplicates?: boolean;
   /** Only worse versions of another photo. */

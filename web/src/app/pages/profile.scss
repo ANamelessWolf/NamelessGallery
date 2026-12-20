@@ -70,6 +70,9 @@
   flex-wrap: wrap;
   gap: 6px;
   padding: 0 8px 16px;
+  + .chips {
+    margin-top: -8px;
+  }
 }
 @media (max-width: 600px) {
   .head {
