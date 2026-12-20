@@ -55,7 +55,9 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
   @override
   bool shouldRemove(MediaChange change) {
     final m = change.after;
-    if ((m.category ?? '').toLowerCase() != widget.name.toLowerCase()) return true;
+    // Files without a category are browsed by the unsorted folder they are in.
+    final album = m.category ?? (m.inbox ? m.path.split('/').first : '');
+    if (album.toLowerCase() != widget.name.toLowerCase()) return true;
     if (_duplicates && !m.duplicate) return true;
     if (_unknown && (m.people.isNotEmpty || m.characters.isNotEmpty)) return true;
     return _sub != null && (m.subcategory ?? '').toLowerCase() != _sub!.toLowerCase();

@@ -38,7 +38,7 @@ Root: `docker-compose.yml` (+ `docker-compose.dev.yml`), `.env.example`, `backen
 - `tags` = `dc:subject` (+ IPTC Keywords / XPKeywords) minus `PersonInImage` and characters.
 - Characters = `lr:hierarchicalSubject` entries `Characters|Name`; unlike people, a character can be the primary tag.
 - Files are identified by content hash, so moves made in Explorer are detected.
-- Inbox folders (`INBOX_FOLDERS`, e.g. Camera Roll) and `UNSORTED_FOLDER` are not categories.
+- Inbox folders (`INBOX_FOLDERS`, e.g. Camera Roll) and `UNSORTED_FOLDER` are not categories (its files have none), but the unsorted folder is listed as an album.
 
 ## Commands
 

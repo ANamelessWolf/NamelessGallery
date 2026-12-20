@@ -4,6 +4,14 @@ import { parseRange } from './file-streaming.js';
 const parse = (q: Record<string, string>) => mediaQuerySchema.parse(q);
 
 describe('buildMediaFilter', () => {
+  it('finds the unsorted folder by its name, as an album', () => {
+    const unsorted = { libraryRoot: 'Main', unsortedFolder: '_Por clasificar' };
+    expect(buildMediaFilter(parse({ category: '_Por clasificar' }), unsorted)).toEqual({
+      $and: [{ missing: false }, { root: 'Main', category: null, path: /^_Por clasificar\//i }],
+    });
+    expect(buildMediaFilter(parse({ category: 'Travels' }), unsorted)).toEqual({ $and: [{ missing: false }, { category: 'Travels' }] });
+  });
+
   it('always excludes missing files', () => {
     expect(buildMediaFilter(parse({}))).toEqual({ missing: false });
   });

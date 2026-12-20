@@ -16,7 +16,7 @@ function service() {
     return [{ _id: `${String(unwind)}-name`, count: 2 }];
   });
   const media = { aggregate } as unknown as Model<Media>;
-  const library = { libraryRoot: '/library' } as LibraryService;
+  const library = { libraryRoot: '/library', unsortedFolder: '_Por clasificar' } as LibraryService;
   const settings = { hiddenMediaFilter: async () => ({}) } as unknown as SettingsService;
   return { svc: new CategoriesService(media, library, settings), aggregate };
 }
@@ -41,5 +41,23 @@ describe('CategoriesService.filters', () => {
     const { svc, aggregate } = service();
     await svc.filters('Cosplay', '__none__');
     expect(aggregate.mock.calls[0][0][0]).toMatchObject({ $match: { category: 'Cosplay', subcategory: null } });
+  });
+});
+
+describe('the unsorted folder as an album', () => {
+  function albums(pending: number) {
+    const row = (name: string | null, count: number) => ({ _id: name, count, photos: count, videos: 0, latestAt: null, cover: null, subs: [null] });
+    const aggregate = vi.fn(async (pipeline: Array<{ $match?: { category: unknown } }>) => {
+      if (pipeline[0].$match!.category === null) return pending ? [row(null, pending)] : [];
+      return [row('Travels', 2), row('ánime', 1), row('Beauties', 3)];
+    });
+    const library = { libraryRoot: 'Main', unsortedFolder: '_Por clasificar' } as LibraryService;
+    const settings = { hiddenMediaFilter: async () => ({}) } as unknown as SettingsService;
+    return new CategoriesService({ aggregate } as unknown as Model<Media>, library, settings).list();
+  }
+
+  it('comes first while it has files, before the categories in alphabetical order', async () => {
+    expect((await albums(5)).map((a) => [a.name, a.count])).toEqual([['_Por clasificar', 5], ['ánime', 1], ['Beauties', 3], ['Travels', 2]]);
+    expect((await albums(0)).map((a) => a.name)).toEqual(['ánime', 'Beauties', 'Travels']);
   });
 });

@@ -22,7 +22,7 @@ export class MediaService {
 
   /** `extra` adds conditions that are not query parameters (feed periods). */
   async search(query: MediaQuery, extra?: QueryFilter<Media>): Promise<Page<MediaDto>> {
-    const base = buildMediaFilter(query);
+    const base = buildMediaFilter(query, this.config);
     const conditions = [base, await this.settings.hiddenMediaFilter(), ...(extra ? [extra] : [])];
     if (query.duplicates) conditions.push({ _id: { $in: [...(await this.allCopies())].map((id) => new Types.ObjectId(id)) } });
     const filter = { $and: conditions };

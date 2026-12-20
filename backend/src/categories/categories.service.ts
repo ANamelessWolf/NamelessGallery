@@ -4,7 +4,7 @@ import { Model, type PipelineStage } from 'mongoose';
 import { Media } from '../database/schemas/media.schema.js';
 import { LibraryService } from '../library/library.service.js';
 import { SettingsService } from '../settings/settings.service.js';
-import { NO_SUBCATEGORY } from '../media/media-query.js';
+import { albumFilter, NO_SUBCATEGORY } from '../media/media-query.js';
 import { toMediaDto, type MediaDto } from '../media/media.dto.js';
 
 export interface CategorySummary {
@@ -69,9 +69,26 @@ export class CategoriesService {
     };
   }
 
+  /** The files of one profile: a category, or the unsorted folder, which is listed as one. */
+  private async albumMatch(name: string) {
+    return { ...(await this.baseMatch()), ...albumFilter(name, this.library) };
+  }
+
   async list(): Promise<CategorySummary[]> {
+    const unsorted = this.library.unsortedFolder;
+    const [categories, pending] = await Promise.all([
+      this.summaries(await this.baseMatch()),
+      this.summaries(await this.albumMatch(unsorted)),
+    ]);
+    // First, while something waits there; then the categories in alphabetical order, ignoring case and accents.
+    categories.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
+    return [...pending.map((p) => ({ ...p, name: unsorted })), ...categories];
+  }
+
+  /** One summary per category among the matching files. */
+  private async summaries(match: Record<string, unknown>): Promise<CategorySummary[]> {
     const pipeline: PipelineStage[] = [
-      { $match: await this.baseMatch() },
+      { $match: match },
       { $sort: { favorite: -1, takenAt: -1 } },
       {
         $group: {
@@ -86,8 +103,6 @@ export class CategoriesService {
       },
     ];
     const rows = await this.media.aggregate(pipeline);
-    // Albums in alphabetical order, ignoring case and accents.
-    rows.sort((a, b) => String(a._id ?? '').localeCompare(String(b._id ?? ''), 'en', { sensitivity: 'base', numeric: true }));
     return rows.map((r) => ({
       name: r._id,
       count: r.count,
@@ -100,7 +115,7 @@ export class CategoriesService {
   }
 
   async profile(name: string): Promise<{ category: CategorySummary; subcategories: SubcategorySummary[] } & NameFilters> {
-    const match = { ...(await this.baseMatch()), category: name };
+    const match = await this.albumMatch(name);
     const [summary] = (await this.list()).filter((c) => c.name === name);
     if (!summary) throw new NotFoundException('Category not found');
 
@@ -124,7 +139,8 @@ export class CategoriesService {
 
     return {
       category: summary,
-      subcategories: subs.map((s) => ({
+      // Nothing to pick in an album without highlights.
+      subcategories: (summary.name === this.library.unsortedFolder ? [] : subs).map((s) => ({
         name: s._id,
         count: s.count,
         latestAt: s.latestAt ? new Date(s.latestAt).toISOString() : null,
@@ -136,7 +152,7 @@ export class CategoriesService {
 
   /** Name filters for one highlight: `sub` is a subcategory or "__none__" (files directly in the category). */
   async filters(category: string, sub: string): Promise<NameFilters> {
-    return this.names({ ...(await this.baseMatch()), category, subcategory: sub === NO_SUBCATEGORY ? null : sub });
+    return this.names({ ...(await this.albumMatch(category)), subcategory: sub === NO_SUBCATEGORY ? null : sub });
   }
 
   private async names(match: Record<string, unknown>): Promise<NameFilters> {

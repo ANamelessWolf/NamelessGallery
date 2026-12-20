@@ -103,11 +103,23 @@ export function untaggedFilter(): QueryFilter<Media> {
   };
 }
 
+/** Where the unsorted folder is: its files have no category, but it is browsed as an album. */
+export interface UnsortedAlbum {
+  libraryRoot: string;
+  unsortedFolder: string;
+}
+
+/** Files of one album: a category, or the unsorted folder by its name. */
+export function albumFilter(name: string, unsorted?: UnsortedAlbum): QueryFilter<Media> {
+  if (!unsorted || name.toLowerCase() !== unsorted.unsortedFolder.toLowerCase()) return { category: name };
+  return { root: unsorted.libraryRoot, category: null, path: new RegExp(`^${escapeRegex(unsorted.unsortedFolder)}/`, 'i') };
+}
+
 /** Builds the MongoDB filter for a media search. Pure, so it is unit-tested. */
-export function buildMediaFilter(q: Omit<MediaQuery, 'cursor' | 'limit'>): QueryFilter<Media> {
+export function buildMediaFilter(q: Omit<MediaQuery, 'cursor' | 'limit'>, unsorted?: UnsortedAlbum): QueryFilter<Media> {
   const and: QueryFilter<Media>[] = [{ missing: false }];
   if (q.root) and.push({ root: q.root });
-  if (q.category) and.push({ category: q.category });
+  if (q.category) and.push(albumFilter(q.category, unsorted));
   if (q.sub) and.push({ subcategory: q.sub === NO_SUBCATEGORY ? null : q.sub });
   if (q.tags.length) {
     const tags = q.tags.map((t) => new RegExp(`^${escapeRegex(t)}$`, 'i'));

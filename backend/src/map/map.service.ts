@@ -3,6 +3,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, type PipelineStage } from 'mongoose';
 import { Media } from '../database/schemas/media.schema.js';
 import { toMediaDto, type MediaDto } from '../media/media.dto.js';
+import { InjectConfig } from '../config/config.module.js';
+import type { AppConfig } from '../config/env.js';
 import { buildMediaFilter, type MediaQuery } from '../media/media-query.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { cellSizeForZoom } from './map-grid.js';
@@ -25,6 +27,7 @@ export class MapService {
   constructor(
     @InjectModel(Media.name) private readonly media: Model<Media>,
     private readonly settings: SettingsService,
+    @InjectConfig() private readonly config: AppConfig,
   ) {}
 
   async clusters(query: Omit<MediaQuery, 'cursor' | 'limit'>, zoom: number): Promise<{ cellSize: number; clusters: MapCluster[] }> {
@@ -32,7 +35,7 @@ export class MapService {
     const pipeline: PipelineStage[] = [
       {
         $match: {
-          $and: [buildMediaFilter(query), await this.settings.hiddenMediaFilter(), { location: { $ne: null } }],
+          $and: [buildMediaFilter(query, this.config), await this.settings.hiddenMediaFilter(), { location: { $ne: null } }],
         },
       },
       {
