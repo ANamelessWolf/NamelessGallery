@@ -16,6 +16,9 @@
  *       copy what the JSON files of a Google Photos export know (date, place,
  *       description, people, favorite) into its photos, imported or not.
  *       [folder] holds the export; default: the Secondary root.
+ *   node dist/cli.js similar <folder> [--apply] [--root Main]
+ *       find the same picture saved twice in a folder (recompressed, resized or
+ *       enhanced by Google) and rename the worse ones to <best>_v2.ext.
  */
 import { Logger } from '@nestjs/common';
 import type { INestApplicationContext } from '@nestjs/common';
@@ -24,6 +27,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { posix } from 'node:path';
 import { getModelToken } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
+import sharp from 'sharp';
 import { APP_CONFIG } from './config/config.module.js';
 import type { AppConfig } from './config/env.js';
 import { Media } from './database/schemas/media.schema.js';
@@ -37,6 +41,10 @@ import { MediaProcessingService } from './jobs/media-processing.service.js';
 import { runPool, SCAN_REPORT_KEY, ScannerService, type ScanReport } from './library/scanner.service.js';
 import { JobsService } from './queue/jobs.service.js';
 import { SettingsService } from './settings/settings.service.js';
+import { ThumbsService, type ThumbSize } from './thumbs/thumbs.service.js';
+import { isRaw } from './common/media-types.js';
+import { LibraryService } from './library/library.service.js';
+import { COARSE, findSimilar, FINE, type SimilarGroup, type SimilarInput } from './organize/similar-images.js';
 import { WorkerCoreModule } from './worker.module.js';
 
 const logger = new Logger('CLI');
@@ -49,18 +57,19 @@ async function main(argv: string[]) {
     return i >= 0 ? args[i + 1] : undefined;
   };
 
-  if (!command || !['sync', 'scan', 'thumbs', 'report', 'normalize', 'set-dates', 'google-json'].includes(command)) {
+  if (!command || !['sync', 'scan', 'thumbs', 'report', 'normalize', 'set-dates', 'google-json', 'similar'].includes(command)) {
     console.log(
       'Usage: cli.js sync [--force] | scan [--force] [--root <name>] | thumbs --missing|--all | report\n' +
         '       cli.js normalize <folder> [--apply] [--root <name>]\n' +
         '       cli.js set-dates [--apply] [--from <label>]   (JSON on stdin)\n' +
-        '       cli.js google-json [folder] [--person "Google=Library"]... [--verbose] [--apply]',
+        '       cli.js google-json [folder] [--person "Google=Library"]... [--verbose] [--apply]\n' +
+        '       cli.js similar <folder> [--apply] [--root <name>]',
     );
     process.exitCode = 2;
     return;
   }
 
-  const app = await NestFactory.createApplicationContext(WorkerCoreModule, { logger: ['normalize', 'set-dates', 'google-json'].includes(command) ? ['warn', 'error'] : ['log', 'warn', 'error'] });
+  const app = await NestFactory.createApplicationContext(WorkerCoreModule, { logger: ['normalize', 'set-dates', 'google-json', 'similar'].includes(command) ? ['warn', 'error'] : ['log', 'warn', 'error'] });
   try {
     if (command === 'sync') {
       await sync(app.get(JobsService), app.get(SettingsService), flag('force'));
@@ -94,6 +103,10 @@ async function main(argv: string[]) {
       await setDates(config, app.get(PlannerService), operations, option('from') ?? 'Windows', flag('apply'));
     } else if (command === 'google-json') {
       await googleJson(app, args, flag('verbose'), flag('apply'));
+    } else if (command === 'similar') {
+      const folder = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--root');
+      if (folder === undefined) throw new Error('Pass the folder to check');
+      await similar(app, resolveFolder(app.get<AppConfig>(APP_CONFIG), folder, option('root')), flag('apply'));
     } else if (command === 'normalize') {
       const folder = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--root');
       if (folder === undefined) throw new Error('Pass the folder to normalize');
@@ -333,6 +346,97 @@ async function googleJson(app: INestApplicationContext, args: string[], verbose:
     return;
   }
   await runPlan(planner, operations, plan);
+}
+
+/**
+ * Finds photos that are the same picture within each folder and names the
+ * worse ones after the best, so the user can decide. Thumbnails are compared:
+ * every format has one, and they are quick to read.
+ */
+async function similar(app: INestApplicationContext, target: { root: string; folder: string }, apply: boolean) {
+  const media = app.get<Model<Media>>(getModelToken(Media.name));
+  const thumbs = app.get(ThumbsService);
+  const planner = app.get(PlannerService);
+  const library = app.get(LibraryService);
+  const prefix = target.folder ? { path: { $regex: `^${target.folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/` } } : {};
+  const docs = (await media.find({ root: target.root, missing: false, type: 'image', ...prefix }).lean())
+    // A RAW next to its JPEG is on purpose.
+    .filter((d) => !isRaw(d.path) && !library.isTrashPath(d.path));
+  if (!docs.length) throw new Error(`No indexed photos in ${target.root}/${target.folder}; run "npm run scan" first`);
+
+  const grey = (hash: string, size: ThumbSize, side: number) =>
+    sharp(thumbs.thumbPath(hash, size)).resize(side, side, { fit: 'fill' }).greyscale().raw().toBuffer();
+  const folders = new Map<string, SimilarInput[]>();
+  let unreadable = 0;
+  await runPool(docs, 8, async (d) => {
+    try {
+      const item: SimilarInput = {
+        id: String(d._id),
+        name: d.name,
+        hash: d.hash,
+        width: d.width ?? 0,
+        height: d.height ?? 0,
+        sizeBytes: d.sizeBytes,
+        takenAt: d.takenAt && d.takenAtSource !== 'mtime' ? new Date(d.takenAt).getTime() : null,
+        coarse: await grey(d.hash, 320, COARSE),
+      };
+      const folder = posix.dirname(d.path);
+      folders.set(folder, [...(folders.get(folder) ?? []), item]);
+    } catch {
+      unreadable++;
+    }
+  });
+
+  const byId = new Map(docs.map((d) => [String(d._id), d]));
+  const groups: SimilarGroup[] = [];
+  for (const [, items] of [...folders].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const cache = new Map<string, Promise<Uint8Array>>();
+    const fine = (item: SimilarInput) => {
+      if (!cache.has(item.hash)) cache.set(item.hash, grey(item.hash, 640, FINE));
+      return cache.get(item.hash)!;
+    };
+    groups.push(...(await findSimilar(items, fine)));
+  }
+
+  const where = `${target.root}/${target.folder || '(root)'}`;
+  const plan = await planner.planVersions(
+    groups.map((g) => ({ best: g.best.id, others: g.others.map((o) => o.item.id) })),
+    `Name similar photos in ${where}`,
+    { from: 'similar', root: target.root, folder: target.folder },
+  );
+  const renames = new Map(plan.items.map((i) => [i.mediaId, i.to ? posix.basename(i.to.path) : null]));
+  const size = (i: SimilarInput) => `${i.width}x${i.height}, ${Math.round(i.sizeBytes / 1024)} KB`;
+  let losing = 0;
+  for (const g of groups) {
+    if (![g.best, ...g.others.map((o) => o.item)].some((i) => renames.has(i.id))) continue;
+    const best = byId.get(g.best.id)!;
+    const name = (i: SimilarInput) => (renames.get(i.id) ? `${i.name} -> ${renames.get(i.id)}` : i.name);
+    console.log(`${posix.dirname(best.path)}\n  ${name(g.best)}  (${size(g.best)})`);
+    for (const { item, kind } of g.others) {
+      const doc = byId.get(item.id)!;
+      const only = [...(doc.people ?? []), ...(doc.characters ?? []), ...(doc.tags ?? [])].filter(
+        (n) => ![...(best.people ?? []), ...(best.characters ?? []), ...(best.tags ?? [])].includes(n),
+      );
+      if (doc.description && !best.description) only.push('description');
+      if (doc.location && !best.location) only.push('location');
+      if (only.length) losing++;
+      console.log(`  ${name(item)}  (${size(item)}${kind === 'edited' ? ', other light or color' : ''})${only.length ? `\n      only this one has: ${only.join(', ')}` : ''}`);
+    }
+  }
+  const count = (kind: string) => groups.reduce((n, g) => n + g.others.filter((o) => o.kind === kind).length, 0);
+  console.log(
+    JSON.stringify(
+      { summary: plan.summary, photos: docs.length, withoutThumbnail: unreadable, groups: groups.length, copies: count('copy'), edited: count('edited'), renames: plan.counts.moves, withDataTheBestLacks: losing, warnings: plan.warnings },
+      null,
+      2,
+    ),
+  );
+  if (!apply) {
+    console.log('Preview only: pass --apply to rename.');
+    return;
+  }
+  if (!plan.counts.moves) return;
+  await runPlan(planner, app.get<Model<Operation>>(getModelToken(Operation.name)), plan);
 }
 
 async function readStdin(): Promise<string> {

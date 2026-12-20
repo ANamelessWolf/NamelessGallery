@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { readdir } from 'node:fs/promises';
 import { posix } from 'node:path';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { folderFor, validateFolderName } from '../common/library-path.js';
@@ -20,6 +21,7 @@ import { canWriteMetadata } from './metadata-writer.js';
 import { cropPixels, editedName, outputSize, type EditRequest } from './edit-geometry.js';
 import { isHeic } from '../common/media-types.js';
 import { correctedExtensionOf } from '../common/file-signature.js';
+import { versionNames, versionOf } from './similar-images.js';
 import { freeNormalizedPath, hasNormalizedName, looksNormalized, normalizedBase } from './file-naming.js';
 
 export const MAX_PLAN_ITEMS = 5000;
@@ -168,6 +170,47 @@ export class PlannerService {
     const docs = await this.loadMedia([...entries.keys()]);
     const items = await this.planItems(docs, (doc) => entries.get(String(doc._id))!, {});
     return this.finish({ kind: 'bulk-edit', summary, request, items });
+  }
+
+  /** Names the other photos of each group of similar ones after the best: "<best>_v2.jpg". All of a group are in one folder. */
+  async planVersions(groups: Array<{ best: string; others: string[] }>, summary: string, request: Record<string, unknown>): Promise<Plan> {
+    const docs = new Map((await this.loadMedia(groups.flatMap((g) => [g.best, ...g.others]))).map((d) => [String(d._id), d]));
+    const items: PlanItem[] = [];
+    const stems = new Map<string, Set<string>>();
+    for (const group of groups) {
+      const members = [group.best, ...group.others].map((id) => docs.get(id)).filter((d) => d != null);
+      const best = docs.get(group.best);
+      if (!best || members.length < 2) continue;
+      const folder = posix.dirname(best.path) === '.' ? '' : posix.dirname(best.path);
+      const abs = this.library.absPath(best.root, folder);
+      // Any extension counts: a_v2.jpg and a_v2.png would look like the same version.
+      let taken = stems.get(abs);
+      if (!taken) {
+        taken = new Set((await readdir(abs)).map((n) => n.slice(0, n.length - posix.extname(n).length).toLowerCase()));
+        stems.set(abs, taken);
+      }
+      const used = taken;
+      const names = await versionNames({ best: best.name, others: members.filter((d) => d !== best).map((d) => d.name) }, async (stem) =>
+        used.has(stem.toLowerCase()),
+      );
+      for (const doc of members) {
+        const name = names.get(doc.name);
+        if (!name) continue;
+        used.add(name.slice(0, name.length - posix.extname(name).length).toLowerCase());
+        items.push({
+          mediaId: String(doc._id),
+          name: doc.name,
+          type: doc.type,
+          from: { root: doc.root, path: doc.path },
+          to: { root: doc.root, path: folder ? `${folder}/${name}` : name },
+          metadata: null,
+          skipped: null,
+          warnings: [],
+          hash: doc.hash,
+        });
+      }
+    }
+    return this.finish({ kind: 'rename', summary, request, items });
   }
 
   private skippedItem(doc: MediaLean, reason: string): PlanItem {
@@ -328,6 +371,7 @@ export class PlannerService {
       items.push(item);
       const state = stateOf(doc);
       if (this.library.isTrashPath(doc.path)) item.skipped = 'In the trash';
+      else if (looksNormalized(versionOf(doc.name) ? `${versionOf(doc.name)}.x` : '')) item.skipped = 'A version of another photo (_v2): keeps its name';
       else if (hasNormalizedName(doc.name, normalizedBase(state))) item.skipped = 'Already normalized';
       // The modification time changes when a file is copied or written: no reason to replace the date in its name.
       else if (doc.takenAtSource === 'mtime' && looksNormalized(doc.name)) item.skipped = 'No date of its own: keeps its name';

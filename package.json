@@ -10,6 +10,8 @@
     "scan:full": "docker compose exec -T worker node dist/cli.js sync --force",
     "normalize": "docker compose exec -T worker node dist/cli.js normalize",
     "normalize:apply": "docker compose exec -T worker node dist/cli.js normalize --apply",
+    "similar": "docker compose exec -T worker node dist/cli.js similar",
+    "similar:apply": "docker compose exec -T worker node dist/cli.js similar --apply",
     "onedrive-dates": "node scripts/onedrive-dates.mjs",
     "onedrive-dates:apply": "node scripts/onedrive-dates.mjs --apply",
     "google-json": "docker compose exec -T worker node dist/cli.js google-json",

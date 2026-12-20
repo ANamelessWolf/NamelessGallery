@@ -112,6 +112,21 @@ npm run google-json:apply                        # write, with the same options,
 - Identical files of the export (album and year folders) get the same data. A file that is also a copy of one outside the export is left alone, since writing would stop it from being found as a copy.
 - Names are not changed: run `npm run normalize` afterwards so they get the recovered date.
 
+## Similar photos
+
+The same picture is often saved twice: the original and the one Google Photos or WhatsApp recompressed. `similar` finds them and names the worse ones after the best, so they sit together and you decide which to delete. It deletes nothing.
+
+```bash
+npm run similar -- "C:\Users\me\OneDrive\Imágenes\Camera\Convoy"          # preview
+npm run similar:apply -- "C:\Users\me\OneDrive\Imágenes\Camera\Convoy"    # rename: a_002.jpg -> a_001_v2.jpg
+```
+
+- The best is the one with the most pixels, then the biggest file. The others become `<best>_v2`, `_v3`…
+- It finds recompressed and resized copies, and versions with other light or color (Google's "-edited" photos) when both were taken at the same second. The preview marks the latter; there the bigger file may be the edited one.
+- Cropped or rotated versions, bursts, videos and RAW files are left out. Each folder is compared on its own (subfolders included).
+- The preview says when a `_v2` has people, tags, a description or a location that the best one lacks: copy them before deleting it.
+- Thumbnails are compared, so run `npm run scan` first if files were added. With `:apply` it is one undoable `rename` operation; running it again changes nothing, and `normalize` keeps the `_v2` names.
+
 ## Sources and import
 
 Sources come from the configuration: each inbox folder of the library root (`INBOX_FOLDERS`, e.g. `Camera Roll`) and each other root (e.g. `Videos`, `Secondary`). Per source the user sets:
