@@ -33,6 +33,10 @@ import { DurationPipe } from './format';
       <span class="version copy" title="Same content as another file">Copy</span>
     } @else if (media().similar) {
       <span class="version similar" title="There is a better version of this photo">Similar</span>
+    } @else if (media().hasCopies) {
+      <span class="version best" title="Other files have the same content; this is the original">Original</span>
+    } @else if (media().hasSimilar) {
+      <span class="version best" title="The best version of this photo; there are similar ones">Best</span>
     }
   `,
   styles: `
@@ -43,6 +47,7 @@ import { DurationPipe } from './format';
     .version { position: absolute; left: 6px; bottom: 6px; font-size: .72rem; font-weight: 600; padding: 2px 7px; border-radius: 6px; color: #14060a; }
     .version.copy { background: var(--danger); }
     .version.similar { background: #e5b35c; }
+    .version.best { background: var(--ok); }
     .fav { position: absolute; left: 6px; top: 4px; color: #ffd54f; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
   `,
 })

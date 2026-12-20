@@ -29,6 +29,9 @@ mixin GroupSelection<T extends StatefulWidget> on State<T> {
   /// After a group edit: reload the list (files may have left it).
   void groupEdited();
 
+  /// Whether "select all" takes this file.
+  bool inSelectAll(MediaItem m) => true;
+
   bool get selecting => selected != null;
 
   void startSelecting() => setState(() => selected = {});
@@ -48,7 +51,7 @@ mixin GroupSelection<T extends StatefulWidget> on State<T> {
     if (!mounted) return;
     setState(() {
       _loadingAll = false;
-      if (selected != null) selected = {for (final m in list.items.take(maxFiles)) m.id};
+      if (selected != null) selected = {for (final m in list.items.where(inSelectAll).take(maxFiles)) m.id};
     });
     if (list.error != null || (!list.done && list.items.length >= maxFiles)) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -81,7 +84,10 @@ mixin GroupSelection<T extends StatefulWidget> on State<T> {
   /// App bar while selecting: count, select all, edit, delete.
   PreferredSizeWidget selectionAppBar() {
     final picked = _picked;
-    final all = selectableList.done && selectableItems.isNotEmpty && picked.length == selectableItems.length;
+    final all =
+        selectableList.done &&
+        picked.isNotEmpty &&
+        selectableItems.where(inSelectAll).every((m) => selected!.contains(m.id));
     return AppBar(
       leading: IconButton(tooltip: 'Cancel', icon: const Icon(Icons.close), onPressed: stopSelecting),
       title: Text(picked.isEmpty ? 'Select files' : '${picked.length} selected'),

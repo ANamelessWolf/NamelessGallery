@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyIds, isNormalizedName, looksLikeCopy, type CopyCandidate } from './duplicates.js';
+import { copyGroups, copyIds, isNormalizedName, looksLikeCopy, type CopyCandidate } from './duplicates.js';
 
 const file = (id: string, hash: string, name: string, mtimeMs = 0, path = `a/${name}`): CopyCandidate => ({
   id,
@@ -43,5 +43,14 @@ describe('duplicates', () => {
     expect(copyIds([file('1', 'a', 'b.jpg', 3, 'z/b.jpg'), file('2', 'a', 'a.jpg', 3, 'y/a.jpg')])).toEqual(
       new Set(['1']),
     );
+  });
+});
+
+describe('originals', () => {
+  it('gives the original of each group, and nothing for a file without copies', () => {
+    expect(copyGroups([file('1', 'a', 'x - Copy.jpg', 1), file('2', 'a', 'x.jpg', 2), file('3', 'b', 'y.jpg')])).toEqual({
+      copies: new Set(['1']),
+      originals: new Set(['2']),
+    });
   });
 });

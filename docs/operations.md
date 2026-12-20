@@ -127,7 +127,7 @@ npm run similar:mark -- "C:\Users\me\OneDrive\Imágenes\Camera\Convoy"     # onl
 - It finds recompressed and resized copies, and versions with other light or color (Google's "-edited" photos) when both were taken at the same second. The preview marks the latter; there the bigger file may be the edited one.
 - Cropped or rotated versions, bursts, videos and RAW files are left out. Each folder is compared on its own (subfolders included).
 - The preview says when the best one lacks people, characters, tags, a description, a location, a date or the favorite mark that another version has. `similar:merge` writes them into the best one (what it already says is kept), so the others can be deleted without losing anything.
-- The last three commands mark the worse versions (`similarTo` in the database, kept when files move): the app shows a **Similar** badge, a Similar filter in albums and the list of versions in the photo's information. The mark goes away when the best one is deleted.
+- The last three commands mark the worse versions (`similarTo` in the database, kept when files move): the app and the web show a **Similar** badge (and **Best** on the one to keep), a Similar filter in albums and the list of versions in the photo's information. With that filter "Select all" leaves the best ones out. The mark goes away when the best one is deleted.
 - Thumbnails are compared, so run `npm run scan` first if files were added. With `:apply` or `:merge` it is one undoable operation; running it again changes nothing, and `normalize` keeps the `_v2` names.
 
 ## Sources and import

@@ -42,7 +42,7 @@ export class Selection {
     } @else {
       <div class="bar">
         <strong>{{ sel.count() }} selected</strong>
-        <button type="button" class="btn" (click)="sel.selectAll(itemIds())">Select all {{ items().length }} loaded</button>
+        <button type="button" class="btn" (click)="sel.selectAll(itemIds())">Select all {{ itemIds().length }} {{ selectable() && itemIds().length < items().length ? 'copies' : 'loaded' }}</button>
         <span class="grow"></span>
         <button type="button" class="btn primary" [disabled]="!sel.count()" (click)="editing.set(true)">Edit…</button>
         <button type="button" class="btn danger" [disabled]="!sel.count() || deleting()" (click)="delete()">
@@ -64,6 +64,8 @@ export class Selection {
 export class SelectionBar {
   readonly selection = input.required<Selection>();
   readonly items = input.required<Media[]>();
+  /** What "Select all" takes; every item by default. */
+  readonly selectable = input<Media[] | null>(null);
   /** Emits after an operation ran, so the page reloads its list. */
   readonly changed = output<void>();
   readonly editing = signal(false);
@@ -71,7 +73,7 @@ export class SelectionBar {
   private readonly api = inject(ApiService);
   private readonly events = inject(MediaEvents);
 
-  readonly itemIds = computed(() => this.items().map((m) => m.id));
+  readonly itemIds = computed(() => (this.selectable() ?? this.items()).map((m) => m.id));
   readonly selectedList = computed(() => [...this.selection().ids()]);
   readonly firstOffset = computed(() => {
     const ids = this.selection().ids();

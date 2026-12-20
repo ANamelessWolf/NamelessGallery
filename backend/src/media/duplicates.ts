@@ -43,6 +43,11 @@ function compareOriginal(a: CopyCandidate, b: CopyCandidate): number {
 
 /** Ids of the files that are copies of another file (every one of a group except its original). */
 export function copyIds(files: CopyCandidate[]): Set<string> {
+  return copyGroups(files).copies;
+}
+
+/** The copies, and the original of each group of identical files. Files without copies are in neither. */
+export function copyGroups(files: CopyCandidate[]): { copies: Set<string>; originals: Set<string> } {
   const groups = new Map<string, CopyCandidate[]>();
   for (const f of files) {
     const group = groups.get(f.hash);
@@ -50,10 +55,12 @@ export function copyIds(files: CopyCandidate[]): Set<string> {
     else groups.set(f.hash, [f]);
   }
   const copies = new Set<string>();
+  const originals = new Set<string>();
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    const [, ...rest] = [...group].sort(compareOriginal);
+    const [original, ...rest] = [...group].sort(compareOriginal);
+    originals.add(original.id);
     for (const f of rest) copies.add(f.id);
   }
-  return copies;
+  return { copies, originals };
 }

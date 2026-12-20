@@ -37,6 +37,10 @@ export interface Media {
   duplicate?: boolean;
   /** A worse version of another photo: recompressed, smaller or with other light (the best is not marked). */
   similar?: boolean;
+  /** The original of other files with the same content. */
+  hasCopies?: boolean;
+  /** The best version of other, similar photos. */
+  hasSimilar?: boolean;
   /** Full path on the PC (details endpoint only). */
   windowsPath?: string | null;
 }
@@ -93,6 +97,8 @@ export interface MediaFilters {
   duplicates?: boolean;
   /** Only worse versions of another photo. */
   similar?: boolean;
+  /** With the two above: the original / best file too. */
+  withOriginals?: boolean;
   category?: string;
   sub?: string;
   tags?: string[];

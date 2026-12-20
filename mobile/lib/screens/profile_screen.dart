@@ -58,11 +58,15 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
     // Files without a category are browsed by the unsorted folder they are in.
     final album = m.category ?? (m.inbox ? m.path.split('/').first : '');
     if (album.toLowerCase() != widget.name.toLowerCase()) return true;
-    if (_duplicates && !m.duplicate) return true;
-    if (_similar && !m.similar) return true;
+    if (_duplicates && !m.duplicate && !m.hasCopies) return true;
+    if (_similar && !m.similar && !m.hasSimilar) return true;
     if (_unknown && (m.people.isNotEmpty || m.characters.isNotEmpty)) return true;
     return _sub != null && (m.subcategory ?? '').toLowerCase() != _sub!.toLowerCase();
   }
+
+  /// "Select all" in these filters is used to delete: it never takes the originals or best versions.
+  @override
+  bool inSelectAll(MediaItem m) => _duplicates ? m.duplicate : (!_similar || m.similar);
 
   /// Grid or feed (posts with quick classification); remembered for the session.
   static GridLayout _layout = GridLayout.grid;
@@ -80,10 +84,10 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
   /// Only files without names, to tag them (shown as posts with quick edit).
   bool _untagged = false;
 
-  /// Only copies of another file, shown in the grid to select and delete them.
+  /// Only files with copies and the copies, shown in the grid to select and delete them.
   bool _duplicates = false;
 
-  /// Only worse versions of another photo, shown in the grid to compare and delete them.
+  /// Only photos saved more than once, shown in the grid to compare and delete them.
   bool _similar = false;
 
   /// Only files without people or characters, to name who is in them (shown as posts with quick edit).
@@ -325,7 +329,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
             FilterChip(
               avatar: const Icon(Icons.content_copy, size: 16),
               label: const Text('Duplicates'),
-              tooltip: 'Copies of another file with the same content',
+              tooltip: 'Files with the same content: the original and its copies',
               selected: _duplicates,
               onSelected: (on) => _apply(() {
                 _duplicates = on;
@@ -339,7 +343,7 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
             FilterChip(
               avatar: const Icon(Icons.photo_library_outlined, size: 16),
               label: const Text('Similar'),
-              tooltip: 'Worse versions of another photo: recompressed, smaller or with other light',
+              tooltip: 'The same photo saved twice: the best version and the similar ones',
               selected: _similar,
               onSelected: (on) => _apply(() {
                 _similar = on;

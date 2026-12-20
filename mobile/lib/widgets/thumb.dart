@@ -64,11 +64,15 @@ class MediaThumb extends StatelessWidget {
             left: 4,
             child: Icon(Icons.star, color: Colors.amber, size: 16, shadows: [Shadow(blurRadius: 4)]),
           ),
-        // A copy or a worse version of another file: the original (the best) carries no mark.
+        // Same content or same picture as another file: what can go, and what to keep.
         if (showBadges && media.duplicate)
           _badge('Copy', Icons.content_copy, scheme.error, scheme.onError)
         else if (showBadges && media.similar)
-          _badge('Similar', Icons.photo_library_outlined, scheme.tertiary, scheme.onTertiary),
+          _badge('Similar', Icons.photo_library_outlined, scheme.tertiary, scheme.onTertiary)
+        else if (showBadges && media.hasCopies)
+          _badge('Original', Icons.verified_outlined, Colors.green.shade700, Colors.white)
+        else if (showBadges && media.hasSimilar)
+          _badge('Best', Icons.verified_outlined, Colors.green.shade700, Colors.white),
       ],
     );
   }

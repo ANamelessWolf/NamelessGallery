@@ -43,6 +43,11 @@ describe('similar photos', () => {
     expect(await find([a, photo('b.jpg', (x, y) => 255 - scene(y, x))])).toEqual([]);
   });
 
+  it('keeps the original of identical files, as the Copy badge does', async () => {
+    const same = { hash: 'same' };
+    expect(await find([photo('a.jpg', scene, { ...same, copy: true }), photo('organized_001.jpg', scene, same)])).toEqual([['organized_001.jpg', 'a.jpg:copy']]);
+  });
+
   it('tells a small local change from compression', () => {
     expect(classify({ mean: 0.26, block: 5.2, fittedBlock: 5.2, correlation: 0.9997 }, false)).toBeNull();
     expect(classify({ mean: 1.66, block: 3.9, fittedBlock: 3.9, correlation: 0.9994 }, false)).toBe('copy');

@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types, type QueryFilter } from 'mongoose';
 import { SettingsService } from '../settings/settings.service.js';
-import { copyIds, type CopyCandidate } from './duplicates.js';
+import { copyGroups, type CopyCandidate } from './duplicates.js';
 import { decodeCursor, encodeCursor } from '../common/cursor.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { Tag } from '../database/schemas/tag.schema.js';
@@ -24,8 +24,16 @@ export class MediaService {
   async search(query: MediaQuery, extra?: QueryFilter<Media>): Promise<Page<MediaDto>> {
     const base = buildMediaFilter(query, this.config);
     const conditions = [base, await this.settings.hiddenMediaFilter(), ...(extra ? [extra] : [])];
-    if (query.duplicates) conditions.push({ _id: { $in: [...(await this.allCopies())].map((id) => new Types.ObjectId(id)) } });
-    if (query.similar) conditions.push({ similarTo: { $in: [...(await this.bestAmong(await this.media.distinct('similarTo', { missing: false })))] } });
+    const objectIds = (ids: Iterable<string>) => [...ids].map((id) => new Types.ObjectId(id));
+    if (query.duplicates) {
+      const { copies, originals } = await this.allCopies();
+      conditions.push({ _id: { $in: objectIds(query.withOriginals ? [...copies, ...originals] : copies) } });
+    }
+    if (query.similar) {
+      const best = await this.bestAmong(await this.media.distinct('similarTo', { missing: false }));
+      const versions = { similarTo: { $in: [...best] } };
+      conditions.push(query.withOriginals ? { $or: [versions, { _id: { $in: objectIds(best) } }] } : versions);
+    }
     const filter = { $and: conditions };
     const cursor = decodeCursor<DateCursor>(query.cursor);
     const finalFilter = cursor ? { $and: [filter, afterDateCursor(cursor)] } : filter;
@@ -37,9 +45,9 @@ export class MediaService {
     const hasMore = docs.length > query.limit;
     const items = docs.slice(0, query.limit);
     const last = items.at(-1);
-    const [copies, best] = await Promise.all([this.copiesAmong(items.map((d) => d.hash)), this.bestAmong(items.map((d) => d.similarTo))]);
+    const flags = await this.versionFlags(items);
     return {
-      items: items.map((d) => ({ ...toMediaDto(d), duplicate: copies.has(String(d._id)), similar: best.has(d.similarTo ?? '') })),
+      items: items.map((d) => ({ ...toMediaDto(d), ...flags(d) })),
       nextCursor:
         hasMore && last
           ? encodeCursor({ t: last.takenAt ? new Date(last.takenAt).toISOString() : null, id: String(last._id) } satisfies DateCursor)
@@ -57,11 +65,10 @@ export class MediaService {
   async get(id: string): Promise<MediaDto & { duplicates: number; windowsPath: string | null }> {
     const doc = await this.findDoc(id);
     const duplicates = (await this.media.countDocuments({ hash: doc.hash, missing: false })) - 1;
-    const duplicate = duplicates > 0 && (await this.copiesAmong([doc.hash])).has(id);
+    const flags = await this.versionFlags([doc]);
     return {
       ...toMediaDto(doc),
-      duplicate,
-      similar: (await this.bestAmong([doc.similarTo])).size > 0,
+      ...flags(doc),
       duplicates,
       windowsPath: hostPath(this.config.hostPaths[doc.root], doc.path),
     };
@@ -73,7 +80,7 @@ export class MediaService {
    */
   async copies(id: string): Promise<{ items: Array<MediaDto & { original: boolean }> }> {
     const doc = await this.findDoc(id);
-    const [copies, docs] = await Promise.all([
+    const [{ copies }, docs] = await Promise.all([
       this.copiesAmong([doc.hash]),
       this.media
         .find({ hash: doc.hash, missing: false, _id: { $ne: doc._id }, ...(await this.settings.hiddenMediaFilter()) })
@@ -111,6 +118,20 @@ export class MediaService {
     return { items };
   }
 
+  /** The badge of each file: a copy, a worse version, or the original / best one of a group. */
+  private async versionFlags(docs: Array<{ _id: Types.ObjectId; hash: string; similarTo?: string | null }>) {
+    const [{ copies, originals }, best, withSimilar] = await Promise.all([
+      this.copiesAmong(docs.map((d) => d.hash)),
+      this.bestAmong(docs.map((d) => d.similarTo)),
+      this.media.distinct('similarTo', { similarTo: { $in: docs.map((d) => String(d._id)) }, missing: false }),
+    ]);
+    const bests = new Set<string | null>(withSimilar);
+    return (d: { _id: Types.ObjectId; similarTo?: string | null }) => {
+      const id = String(d._id);
+      return { duplicate: copies.has(id), similar: best.has(d.similarTo ?? ''), hasCopies: originals.has(id), hasSimilar: bests.has(id) };
+    };
+  }
+
   /** Which of these best versions are still there: without it, the others are no longer worse versions of anything. */
   private async bestAmong(ids: Array<string | null | undefined>): Promise<Set<string>> {
     const wanted = [...new Set(ids)].filter((id): id is string => id != null && isValidObjectId(id));
@@ -119,14 +140,14 @@ export class MediaService {
     return new Set(docs.map((d) => String(d._id)));
   }
 
-  /** Which files with these hashes are copies (their originals may be anywhere in the library). */
-  private async copiesAmong(hashes: string[]): Promise<Set<string>> {
-    if (hashes.length === 0) return new Set();
-    return copyIds(await this.candidates({ hash: { $in: [...new Set(hashes)] } }));
+  /** Which files with these hashes are copies, and which the originals (they may be anywhere in the library). */
+  private async copiesAmong(hashes: string[]): Promise<ReturnType<typeof copyGroups>> {
+    if (hashes.length === 0) return copyGroups([]);
+    return copyGroups(await this.candidates({ hash: { $in: [...new Set(hashes)] } }));
   }
 
   /** Every copy in the library: files whose content another file already has. */
-  private async allCopies(): Promise<Set<string>> {
+  private async allCopies(): Promise<ReturnType<typeof copyGroups>> {
     const groups = await this.media.aggregate<{ _id: string }>([
       { $match: { missing: false } },
       { $group: { _id: '$hash', n: { $sum: 1 } } },

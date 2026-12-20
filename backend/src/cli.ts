@@ -44,6 +44,7 @@ import { runPool, SCAN_REPORT_KEY, ScannerService, type ScanReport } from './lib
 import { JobsService } from './queue/jobs.service.js';
 import { SettingsService } from './settings/settings.service.js';
 import { ThumbsService, type ThumbSize } from './thumbs/thumbs.service.js';
+import { copyGroups } from './media/duplicates.js';
 import { isRaw } from './common/media-types.js';
 import { LibraryService } from './library/library.service.js';
 import { COARSE, findSimilar, FINE, missingData, type SimilarGroup, type SimilarInput } from './organize/similar-images.js';
@@ -367,6 +368,9 @@ async function similar(app: INestApplicationContext, target: { root: string; fol
     .filter((d) => !isRaw(d.path) && !library.isTrashPath(d.path));
   if (!docs.length) throw new Error(`No indexed photos in ${target.root}/${target.folder}; run "npm run scan" first`);
 
+  const identical = await media.find({ hash: { $in: docs.map((d) => d.hash) }, missing: false }, { hash: 1, name: 1, path: 1, mtimeMs: 1 }).lean();
+  const { copies } = copyGroups(identical.map((d) => ({ id: String(d._id), hash: d.hash, name: d.name, path: d.path, mtimeMs: d.mtimeMs })));
+
   const grey = (hash: string, size: ThumbSize, side: number) =>
     sharp(thumbs.thumbPath(hash, size)).resize(side, side, { fit: 'fill' }).greyscale().raw().toBuffer();
   const folders = new Map<string, SimilarInput[]>();
@@ -380,6 +384,7 @@ async function similar(app: INestApplicationContext, target: { root: string; fol
         width: d.width ?? 0,
         height: d.height ?? 0,
         sizeBytes: d.sizeBytes,
+        copy: copies.has(String(d._id)),
         takenAt: d.takenAt && d.takenAtSource !== 'mtime' ? new Date(d.takenAt).getTime() : null,
         coarse: await grey(d.hash, 320, COARSE),
       };
@@ -404,7 +409,8 @@ async function similar(app: INestApplicationContext, target: { root: string; fol
   // Found again on every run: what no longer is similar loses its mark.
   const mark = async () => {
     const ids = docs.map((d) => d._id);
-    const links = groups.flatMap((g) => g.others.map((o) => ({ id: byId.get(o.item.id)!._id, similarTo: g.best.id })));
+    // Identical files already have the Copy badge.
+    const links = groups.flatMap((g) => g.others.filter((o) => o.item.hash !== g.best.hash).map((o) => ({ id: byId.get(o.item.id)!._id, similarTo: g.best.id })));
     await media.updateMany({ _id: { $in: ids }, similarTo: { $ne: null } }, { $set: { similarTo: null } });
     if (links.length) await media.bulkWrite(links.map((l) => ({ updateOne: { filter: { _id: l.id }, update: { $set: { similarTo: l.similarTo } } } })));
     console.log(`${links.length} photo(s) marked as Similar in the app.`);

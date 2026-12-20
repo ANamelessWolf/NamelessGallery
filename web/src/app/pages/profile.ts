@@ -54,10 +54,10 @@ import { Thumb } from '../shared/thumb';
       </div>
 
       <div class="chips">
-        <button type="button" class="chip" [class.active]="only() === 'duplicates'" title="Copies of another file with the same content" (click)="toggleOnly('duplicates')">
+        <button type="button" class="chip" [class.active]="only() === 'duplicates'" title="Files with the same content: the original and its copies" (click)="toggleOnly('duplicates')">
             Duplicates
           </button>
-        <button type="button" class="chip" [class.active]="only() === 'similar'" title="Worse versions of another photo: recompressed, smaller or with other light" (click)="toggleOnly('similar')">
+        <button type="button" class="chip" [class.active]="only() === 'similar'" title="The same photo saved twice: the best version and the similar ones (recompressed, smaller or with other light)" (click)="toggleOnly('similar')">
             Similar
           </button>
           @for (t of p.tags; track t.name) {
@@ -79,7 +79,7 @@ import { Thumb } from '../shared/thumb';
 
       <div class="view-bar">
         @if (!feedView()) {
-          <app-selection-bar [selection]="selection" [items]="list.items()" (changed)="reload()" />
+          <app-selection-bar [selection]="selection" [items]="list.items()" [selectable]="selectable()" (changed)="reload()" />
         }
         <span class="grow"></span>
         <div class="toggle" role="group" aria-label="View">
@@ -167,12 +167,18 @@ export class Profile {
         character: this.activeCharacter() ? [this.activeCharacter()!] : [],
         duplicates: this.only() === 'duplicates' || undefined,
         similar: this.only() === 'similar' || undefined,
+        withOriginals: !!this.only() || undefined,
       },
       cursor,
     ),
   );
 
   readonly selection = new Selection();
+  /** "Select all" never takes the originals or best versions: it is used to delete the others. */
+  readonly selectable = computed(() => {
+    const only = this.only();
+    return this.list.items().filter((m) => (only === 'duplicates' ? m.duplicate : only === 'similar' ? m.similar : true));
+  });
 
   constructor() {
     effect(() => {

@@ -50,12 +50,20 @@ void main() {
     });
 
     test('duplicates', () {
-      expect(const MediaFilters(sub: 'Ranma', duplicates: true).toQuery(), {'sub': 'Ranma', 'duplicates': 'true'});
+      expect(const MediaFilters(sub: 'Ranma', duplicates: true).toQuery(), {
+        'sub': 'Ranma',
+        'duplicates': 'true',
+        'withOriginals': 'true',
+      });
       expect(const MediaFilters(duplicates: true).isEmpty, isFalse);
     });
 
     test('similar', () {
-      expect(const MediaFilters(sub: 'Ranma', similar: true).toQuery(), {'sub': 'Ranma', 'similar': 'true'});
+      expect(const MediaFilters(sub: 'Ranma', similar: true).toQuery(), {
+        'sub': 'Ranma',
+        'similar': 'true',
+        'withOriginals': 'true',
+      });
       expect(const MediaFilters(similar: true).isEmpty, isFalse);
       expect(const MediaFilters(similar: true).copyWith(q: 'a').similar, isTrue);
     });

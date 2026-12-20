@@ -41,6 +41,10 @@ export interface MediaDto {
   duplicate?: boolean;
   /** A worse version (recompressed, resized, other light) of another photo. Set by lists and the details endpoint. */
   similar?: boolean;
+  /** The original of other files with the same content. Set by lists and the details endpoint. */
+  hasCopies?: boolean;
+  /** The best version of other photos marked as similar. Set by lists and the details endpoint. */
+  hasSimilar?: boolean;
 }
 
 export function toMediaDto(doc: MediaLike): MediaDto {

@@ -23,6 +23,8 @@ export interface SimilarInput {
   width: number;
   height: number;
   sizeBytes: number;
+  /** A copy of an identical file (media/duplicates.ts): never better than its original. */
+  copy?: boolean;
   /** Capture time in ms; null when the file has no date of its own. */
   takenAt: number | null;
   /** COARSE x COARSE grey pixels. */
@@ -115,7 +117,7 @@ function mayMatch(a: SimilarInput, b: SimilarInput, sameMoment: boolean): boolea
 
 /** Best first. The name decides ties, so the result never depends on the order. */
 function rank(a: SimilarInput, b: SimilarInput): number {
-  return b.width * b.height - a.width * a.height || b.sizeBytes - a.sizeBytes || a.name.length - b.name.length || (a.name < b.name ? -1 : 1);
+  return b.width * b.height - a.width * a.height || b.sizeBytes - a.sizeBytes || Number(a.copy ?? false) - Number(b.copy ?? false) || a.name.length - b.name.length || (a.name < b.name ? -1 : 1);
 }
 
 /** Groups the photos of one folder. Every photo is compared with the best of its group, never through a third one. */

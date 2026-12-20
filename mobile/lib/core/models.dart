@@ -46,6 +46,8 @@ class MediaItem {
     this.windowsPath,
     this.duplicate = false,
     this.similar = false,
+    this.hasCopies = false,
+    this.hasSimilar = false,
   });
 
   factory MediaItem.fromJson(Map<String, dynamic> j) {
@@ -81,6 +83,8 @@ class MediaItem {
       windowsPath: j['windowsPath'] as String?,
       duplicate: j['duplicate'] as bool? ?? false,
       similar: j['similar'] as bool? ?? false,
+      hasCopies: j['hasCopies'] as bool? ?? false,
+      hasSimilar: j['hasSimilar'] as bool? ?? false,
     );
   }
 
@@ -120,8 +124,14 @@ class MediaItem {
   /// A copy of another file with the same content (the original is not marked).
   final bool duplicate;
 
-  /// A worse version of another photo (recompressed, resized, other light); the best is not marked.
+  /// A worse version of another photo (recompressed, resized, other light).
   final bool similar;
+
+  /// The original of other files with the same content.
+  final bool hasCopies;
+
+  /// The best version of other, similar photos.
+  final bool hasSimilar;
 
   bool get isVideo => type == 'video';
   double get aspectRatio => (width != null && height != null && height! > 0) ? width! / height! : 1;
@@ -307,10 +317,10 @@ class MediaFilters {
   /// Only files without people, characters or tags (the primary tag does not count).
   final bool untagged;
 
-  /// Only copies of another file (same content); originals are left out.
+  /// Only files with the same content as another: the originals and their copies.
   final bool duplicates;
 
-  /// Only worse versions of another photo; the best ones are left out.
+  /// Only photos saved more than once: the best versions and the similar ones.
   final bool similar;
 
   /// Only files without people or characters (tags may be there).
@@ -355,6 +365,7 @@ class MediaFilters {
     if (untagged) 'untagged': 'true',
     if (duplicates) 'duplicates': 'true',
     if (similar) 'similar': 'true',
+    if (duplicates || similar) 'withOriginals': 'true',
     if (unknown) 'unknown': 'true',
     if (bbox != null) 'bbox': bbox!.join(','),
   };
