@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { addMissingEoi, isMissingEoiError } from '../common/jpeg-eoi.js';
 import { hashFile } from '../common/hash.js';
 import { dirname, extname, join, resolve } from 'node:path';
 import { exists, pruneEmptyDirs, safeMove } from '../common/safe-fs.js';
@@ -238,8 +239,26 @@ export class OperationRunnerService {
    * Windows keeps its creation date (a replaced file gets a new one). When the file's EXIF
    * block is damaged, the EXIF tags are left out if nothing would be lost (see
    * exifFallbackProblem); XMP and IPTC carry the names.
+   * Samsung panoramas lack the JPEG end marker ExifTool needs: it is added first.
    */
   private async writeTags(abs: string, tags: WriteTags, dateChanged: boolean): Promise<void> {
+    try {
+      await this.writeTagsOnce(abs, tags, dateChanged);
+    } catch (error) {
+      if (!isMissingEoiError(error)) throw error;
+      const revert = await addMissingEoi(abs);
+      if (!revert) throw new Error('The JPEG has no end marker (it may be cut off), so its metadata cannot be written');
+      try {
+        await this.writeTagsOnce(abs, tags, dateChanged);
+      } catch (second) {
+        await revert();
+        throw second;
+      }
+      this.logger.log(`Added the missing JPEG end marker to ${abs}`);
+    }
+  }
+
+  private async writeTagsOnce(abs: string, tags: WriteTags, dateChanged: boolean): Promise<void> {
     const args = { writeArgs: ['-overwrite_original_in_place'] };
     try {
       await this.metadata.writer.write(abs, tags as never, args);
