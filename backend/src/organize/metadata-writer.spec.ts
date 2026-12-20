@@ -37,3 +37,29 @@ describe('damaged EXIF fallback', () => {
     expect(exifFallbackProblem(tags, { XPKeywords: 'Devotchka 2026' }, false)).toMatch(/XPKeywords/);
   });
 });
+
+describe('damaged EXIF messages', () => {
+  it('recognizes every way ExifTool reports a broken directory', () => {
+    for (const message of [
+      'Error reading OtherImageStart data in IFD0 - /media/Main/a.jpg',
+      'Bad GPS offset for GPSVersionID - /media/Main/a.jpg',
+      'Error reading value for ExifIFD entry 3, ID 0x927c',
+      'Bad IFD or truncated file in GPS',
+      'Truncated IFD1 directory',
+      'Bad format (65535) for GPS entry 2',
+    ]) {
+      expect(isDamagedExifError(new Error(message)), message).toBe(true);
+    }
+  });
+
+  it('is not fooled by other errors or by the file name', () => {
+    expect(isDamagedExifError(new Error('JPEG EOI marker not found - /media/Main/a.jpg'))).toBe(false);
+    expect(isDamagedExifError(new Error('Error opening file - /media/Main/in GPS/a.jpg'))).toBe(false);
+    expect(isDamagedExifError(new Error('Error reading file - /media/Main/in GPS/a.jpg'))).toBe(false);
+  });
+
+  it('refuses a location change, which only EXIF can hold', () => {
+    expect(exifFallbackProblem({ GPSLatitude: 1, GPSLongitude: 2 }, {}, false)).toMatch(/location/);
+    expect(exifFallbackProblem({ 'XMP-dc:Subject': ['a'], XPKeywords: 'a' }, {}, false)).toBeNull();
+  });
+});

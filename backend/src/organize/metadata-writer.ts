@@ -109,16 +109,32 @@ export function tagsToWrite(
   return out;
 }
 
+const EXIF_DIR = '(?:IFD\\d*|SubIFD\\d*|ExifIFD|InteropIFD|GPS|MakerNotes)\\b';
+/** The ways ExifTool's EXIF writer (WriteExif.pl) says a directory is broken. */
+const DAMAGED_EXIF = new RegExp(
+  [
+    `Error reading .*\\b${EXIF_DIR}`,
+    `Bad ${EXIF_DIR} (?:offset for|directory)`,
+    `Bad IFD or truncated file in ${EXIF_DIR}`,
+    `Truncated ${EXIF_DIR} directory`,
+    `(?:Bad|Invalid) format \\(.*\\) for ${EXIF_DIR}`,
+    'Bad subdirectory start for',
+  ].join('|'),
+  'i',
+);
+
 /**
- * ExifTool could not read the file's EXIF block (a broken pointer, as some
- * apps leave): EXIF tags can't be written, but XMP and IPTC still can.
+ * ExifTool could not read the file's EXIF block (a broken pointer or a
+ * garbled directory, as some apps leave): EXIF tags can't be written, but XMP
+ * and IPTC still can.
  */
 export function isDamagedExifError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return /Error reading .* in (IFD\d*|SubIFD\d*|ExifIFD|InteropIFD|GPS|MakerNotes)\b/i.test(message);
+  // Without the file's path, which ExifTool adds at the end.
+  return DAMAGED_EXIF.test(message.replace(/ - \/.*$/s, ''));
 }
 
-const isExifTag = (key: string) => key.startsWith('EXIF:') || key === 'XPKeywords';
+const isExifTag = (key: string) => key.startsWith('EXIF:') || key.startsWith('GPS') || key === 'XPKeywords';
 
 /** The tags without the ones stored in the EXIF block. */
 export function withoutExifTags(tags: WriteTags): WriteTags {
@@ -138,6 +154,9 @@ export function exifFallbackProblem(
 ): string | null {
   if (dateChanged && Object.keys(tags).some((k) => k.startsWith('EXIF:DateTime') || k === 'EXIF:CreateDate')) {
     return 'its date is stored there and cannot be changed';
+  }
+  if (Object.keys(tags).some((k) => k.startsWith('GPS'))) {
+    return 'its location is stored there and cannot be changed';
   }
   const same = (a: unknown, b: unknown) => String(a ?? '').trim() === String(b ?? '').trim();
   if ('XPKeywords' in tags) {
