@@ -29,12 +29,20 @@ import { DurationPipe } from './format';
     @if (media().favorite) {
       <span class="fav" title="Favorite">★</span>
     }
+    @if (media().duplicate) {
+      <span class="version copy" title="Same content as another file">Copy</span>
+    } @else if (media().similar) {
+      <span class="version similar" title="There is a better version of this photo">Similar</span>
+    }
   `,
   styles: `
     :host { position: relative; display: block; overflow: hidden; background: var(--surface-2); }
     img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .placeholder { width: 100%; height: 100%; display: grid; place-items: center; color: var(--muted); font-size: 1.5rem; }
     .badge { position: absolute; right: 6px; top: 6px; font-size: .75rem; padding: 2px 6px; border-radius: 6px; background: rgb(0 0 0 / .55); color: #fff; }
+    .version { position: absolute; left: 6px; bottom: 6px; font-size: .72rem; font-weight: 600; padding: 2px 7px; border-radius: 6px; color: #14060a; }
+    .version.copy { background: var(--danger); }
+    .version.similar { background: #e5b35c; }
     .fav { position: absolute; left: 6px; top: 4px; color: #ffd54f; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
   `,
 })

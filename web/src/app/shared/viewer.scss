@@ -142,3 +142,10 @@ dl {
 
 .row-actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .row-actions .original { margin-top: 0; }
+.versions { margin: 16px 0; border-top: 1px solid var(--border); padding-top: 12px; }
+.versions h3 { font-size: 0.95rem; margin: 0 0 6px; }
+.version { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.version:hover { background: var(--surface-2); }
+.version app-thumb { width: 64px; height: 64px; flex: none; border-radius: 6px; }
+.version .what { display: grid; flex: 1; min-width: 0; }
+.version .what > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

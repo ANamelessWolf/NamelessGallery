@@ -12,6 +12,7 @@ import {
   MapCluster,
   Media,
   MediaFilters,
+  MediaVersion,
   NameCount,
   OperationDetail,
   OperationSummary,
@@ -82,6 +83,16 @@ export class ApiService {
 
   mediaItem(id: string): Observable<Media> {
     return this.http.get<Media>(`/api/media/${id}`);
+  }
+
+  /** Files with the same content, the original first. */
+  copies(id: string): Observable<{ items: MediaVersion[] }> {
+    return this.http.get<{ items: MediaVersion[] }>(`/api/media/${id}/copies`);
+  }
+
+  /** Other versions of the same picture, the best first. */
+  similar(id: string): Observable<{ items: MediaVersion[] }> {
+    return this.http.get<{ items: MediaVersion[] }>(`/api/media/${id}/similar`);
   }
 
   tags(): Observable<TagLists> {

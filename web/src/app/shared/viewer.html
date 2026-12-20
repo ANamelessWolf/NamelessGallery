@@ -102,15 +102,29 @@
             <dt>Motion photo</dt>
             <dd>Yes (the original keeps the video)</dd>
           }
-          @if (m.duplicates) {
-            <dt>Duplicates</dt>
-            <dd>{{ m.duplicates }} other copy(ies) with the same content</dd>
-          }
           @if (m.tooDeep) {
             <dt>Warning</dt>
             <dd>Folder is deeper than three levels</dd>
           }
         </dl>
+        @for (s of versions(); track s.original) {
+          <section class="versions">
+            <h3>{{ s.title }}</h3>
+            @for (v of s.items; track v.id; let i = $index) {
+              <button type="button" class="version" [title]="v.root + '/' + v.path" (click)="openVersion(m, s.items, i)">
+                <app-thumb [media]="v" size="small" />
+                <span class="what">
+                  <span>{{ v.name }}</span>
+                  <small class="muted">{{ v.width }} × {{ v.height }} · {{ v.sizeBytes | bytes }}</small>
+                  <small class="muted">{{ v.root }}/{{ v.path }}</small>
+                </span>
+                @if (v.original) {
+                  <span class="chip primary">{{ s.original }}</span>
+                }
+              </button>
+            }
+          </section>
+        }
         <div class="row-actions">
           <button type="button" class="btn" (click)="editing.set(true)">Edit…</button>
           @if (m.type === 'image' && m.width && m.height) {

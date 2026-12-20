@@ -33,9 +33,16 @@ export interface Media {
   playbackUrl: string | null;
   needsTranscode: boolean;
   duplicates?: number;
+  /** A copy of another file with the same content (the original is not marked). */
+  duplicate?: boolean;
+  /** A worse version of another photo: recompressed, smaller or with other light (the best is not marked). */
+  similar?: boolean;
   /** Full path on the PC (details endpoint only). */
   windowsPath?: string | null;
 }
+
+/** Another file with the same content or picture; `original` is the one to keep. */
+export type MediaVersion = Media & { original: boolean };
 
 export interface Page<T> {
   items: T[];
@@ -82,6 +89,10 @@ export interface CategoryProfile {
 }
 
 export interface MediaFilters {
+  /** Only copies of another file. */
+  duplicates?: boolean;
+  /** Only worse versions of another photo. */
+  similar?: boolean;
   category?: string;
   sub?: string;
   tags?: string[];

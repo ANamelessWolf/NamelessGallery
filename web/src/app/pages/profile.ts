@@ -53,8 +53,13 @@ import { Thumb } from '../shared/thumb';
         }
       </div>
 
-      @if (p.tags.length || p.people.length || p.characters?.length) {
-        <div class="chips">
+      <div class="chips">
+        <button type="button" class="chip" [class.active]="only() === 'duplicates'" title="Copies of another file with the same content" (click)="toggleOnly('duplicates')">
+            Duplicates
+          </button>
+        <button type="button" class="chip" [class.active]="only() === 'similar'" title="Worse versions of another photo: recompressed, smaller or with other light" (click)="toggleOnly('similar')">
+            Similar
+          </button>
           @for (t of p.tags; track t.name) {
             <button type="button" class="chip" [class.active]="activeTags().includes(t.name)" (click)="toggleTag(t.name)">
               #{{ t.name }} <small class="muted">{{ t.count }}</small>
@@ -70,8 +75,7 @@ import { Thumb } from '../shared/thumb';
               🎭 {{ c.name }} <small class="muted">{{ c.count }}</small>
             </button>
           }
-        </div>
-      }
+      </div>
 
       <div class="view-bar">
         @if (!feedView()) {
@@ -123,6 +127,8 @@ export class Profile {
   readonly tags = input<string | undefined>();
   readonly person = input<string | undefined>();
   readonly character = input<string | undefined>();
+  /** 'duplicates' or 'similar': only copies, or only worse versions of another photo. */
+  readonly only = input<string | undefined>();
 
   readonly noSub = NO_SUBCATEGORY;
   /** Grid or feed (posts with quick classification); remembered in this tab. */
@@ -159,6 +165,8 @@ export class Profile {
         tags: this.activeTags(),
         person: this.activePerson() ? [this.activePerson()!] : [],
         character: this.activeCharacter() ? [this.activeCharacter()!] : [],
+        duplicates: this.only() === 'duplicates' || undefined,
+        similar: this.only() === 'similar' || undefined,
       },
       cursor,
     ),
@@ -174,6 +182,7 @@ export class Profile {
       this.tags();
       this.person();
       this.character();
+      this.only();
       untracked(() => {
         this.list.reset();
         this.list.loadMore();
@@ -201,6 +210,13 @@ export class Profile {
       queryParams: { character: this.activeCharacter() === character ? null : character },
       queryParamsHandling: 'merge',
     });
+  }
+
+  toggleOnly(only: 'duplicates' | 'similar'): void {
+    const on = this.only() !== only;
+    // The grid, to select them and delete them.
+    if (on) this.setView(false);
+    void this.router.navigate([], { queryParams: { only: on ? only : null }, queryParamsHandling: 'merge' });
   }
 
   reload(): void {

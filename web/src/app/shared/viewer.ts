@@ -1,18 +1,19 @@
 import { ChangeDetectionStrategy, Component, HostListener, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
-import { Media, NO_SUBCATEGORY } from '../core/models';
+import { Media, MediaVersion, NO_SUBCATEGORY } from '../core/models';
 import { MediaEvents } from '../core/media-events';
 import { ViewerService } from '../core/viewer.service';
 import { deleteMedia } from './delete-media';
 import { BulkEdit } from './bulk-edit';
 import { PhotoEditor } from './photo-editor';
 import { BytesPipe, DurationPipe, TakenAtPipe } from './format';
+import { Thumb } from './thumb';
 
 /** Full-screen viewer: photo (1600 px) or video, with an info panel. */
 @Component({
   selector: 'app-viewer',
-  imports: [RouterLink, TakenAtPipe, BytesPipe, DurationPipe, BulkEdit, PhotoEditor],
+  imports: [RouterLink, TakenAtPipe, BytesPipe, DurationPipe, BulkEdit, PhotoEditor, Thumb],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './viewer.html',
   styleUrl: './viewer.scss',
@@ -37,6 +38,16 @@ export class Viewer {
   readonly unplayable = signal<string | null>(null);
   /** Fresh details (duplicates count, Windows path) for the current item. */
   readonly details = signal<Media | null>(null);
+  private readonly copies = signal<MediaVersion[]>([]);
+  private readonly similar = signal<MediaVersion[]>([]);
+  /** The other files with the same content or picture. */
+  readonly versions = computed(() =>
+    [
+      { title: this.copies().some((v) => v.original) ? 'This file is a copy' : 'This file is the original', original: 'Original', items: this.copies() },
+      // The best one is listed only when this is not it.
+      { title: this.similar().some((v) => v.original) ? 'There is a better version' : 'This is the best version', original: 'Best', items: this.similar() },
+    ].filter((s) => s.items.length),
+  );
   readonly noSub = NO_SUBCATEGORY;
   readonly editing = signal(false);
   readonly cropping = signal(false);
@@ -48,8 +59,12 @@ export class Viewer {
       const m = this.current();
       this.reloadTick();
       this.details.set(null);
+      this.copies.set([]);
+      this.similar.set([]);
       if (!m) return;
       const sub = this.api.mediaItem(m.id).subscribe((d) => this.details.set(d));
+      sub.add(this.api.copies(m.id).subscribe({ next: (r) => this.copies.set(r.items), error: () => undefined }));
+      sub.add(this.api.similar(m.id).subscribe({ next: (r) => this.similar.set(r.items), error: () => undefined }));
       onCleanup(() => sub.unsubscribe());
     });
   }
@@ -71,6 +86,11 @@ export class Viewer {
     } catch {
       // Clipboard needs a secure context (https or localhost); the path stays selectable.
     }
+  }
+
+  /** Opens one version; the arrows then go through all of them, to compare. */
+  openVersion(m: Media, items: MediaVersion[], index: number): void {
+    this.viewer.open([m, ...items], index + 1);
   }
 
   onCropped(saved: boolean): void {
