@@ -22,6 +22,28 @@
   </section>
 
   <section class="card">
+    <h2>Albums in the feed</h2>
+    <p class="muted small">
+      The daily feed shows the albums that are on. New albums are on until you turn them off. They still show in Albums
+      and search. Shared with the Android app.
+    </p>
+    @if (settings()) {
+      <div class="row">
+        <button class="btn" type="button" (click)="setAllInFeed(true)">All</button>
+        <button class="btn" type="button" (click)="setAllInFeed(false)">None</button>
+      </div>
+      <div class="albums">
+        @for (a of albums(); track a.name) {
+          <label class="check">
+            <input type="checkbox" [checked]="inFeed(a.name)" (change)="setInFeed(a.name, $any($event.target).checked)" />
+            {{ a.name }} <span class="muted small">{{ a.count }}</span>
+          </label>
+        }
+      </div>
+    }
+  </section>
+
+  <section class="card">
     <h2>Hidden tags</h2>
     <p class="muted small">
       Files with these tags are left out of the feed, profiles, search and map unless their switch is on. A file with

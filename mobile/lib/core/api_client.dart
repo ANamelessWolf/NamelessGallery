@@ -228,6 +228,18 @@ class ApiClient {
     return v;
   }
 
+  /// Albums left out of the daily feed (category names, or the unsorted folder).
+  /// Saved on the server, so the web app and every device share them.
+  Future<List<String>> feedHiddenAlbums() => _call(
+    () => _dio.get('/settings'),
+    (d) => ((d as Map<String, dynamic>)['feedHiddenAlbums'] as List<dynamic>? ?? const []).cast<String>(),
+  );
+
+  Future<List<String>> setFeedHiddenAlbums(List<String> albums) => _call(
+    () => _dio.patch('/settings', data: {'feedHiddenAlbums': albums}),
+    (d) => ((d as Map<String, dynamic>)['feedHiddenAlbums'] as List<dynamic>? ?? const []).cast<String>(),
+  );
+
   /// After a group edit or delete: suggestions and names are read again.
   void groupEdited() {
     _suggestions.clear();

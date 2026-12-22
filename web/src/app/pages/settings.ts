@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import QRCode from 'qrcode';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
-import { Device, LibraryStatus, UserSettings } from '../core/models';
+import { CategorySummary, Device, LibraryStatus, UserSettings } from '../core/models';
 
 /** Payload of the QR code the Android app scans: server URL + device token. */
 export function pairingUri(server: string, token: string): string {
@@ -41,6 +41,9 @@ export class Settings {
   readonly status = signal<LibraryStatus | null>(null);
   readonly qr = signal<{ dataUrl: string; uri: string; server: string; token: string; name: string } | null>(null);
   readonly saved = signal(false);
+  readonly albums = signal<CategorySummary[]>([]);
+  /** Lower-case names of the albums left out of the feed. */
+  readonly hiddenAlbums = computed(() => new Set((this.settings()?.feedHiddenAlbums ?? []).map((a) => a.toLowerCase())));
   readonly serverUrl = signal(location.origin);
   /** Suggestions for the server URL field: the configured URLs plus this page's origin. */
   readonly openedOnLoopback = isLoopback(location.origin);
@@ -50,6 +53,7 @@ export class Settings {
   constructor() {
     this.api.settings().subscribe((s) => this.settings.set(s));
     this.loadDevices();
+    this.api.categories().subscribe((a) => this.albums.set(a));
     this.api.status().subscribe((s) => {
       this.status.set(s);
       this.serverUrl.set(defaultServerUrl(location.origin, s.publicUrls ?? []));
@@ -73,6 +77,26 @@ export class Settings {
   /** The #NSFW / #Private switches are saved right away (the app and other devices share them). */
   setPrivacy(update: Pick<Partial<UserSettings>, 'showNsfw' | 'showPrivate'>): void {
     this.api.updateSettings(update).subscribe((next) => this.settings.set(next));
+  }
+
+  inFeed(album: string): boolean {
+    return !this.hiddenAlbums().has(album.toLowerCase());
+  }
+
+  /** Album switches are saved right away, like the hidden tags (shared with the app). */
+  setInFeed(album: string, on: boolean): void {
+    const current = this.settings()?.feedHiddenAlbums ?? [];
+    const others = current.filter((a) => a.toLowerCase() !== album.toLowerCase());
+    this.saveHiddenAlbums(on ? others : [...others, album]);
+  }
+
+  setAllInFeed(on: boolean): void {
+    this.saveHiddenAlbums(on ? [] : this.albums().map((a) => a.name));
+  }
+
+  private saveHiddenAlbums(feedHiddenAlbums: string[]): void {
+    this.patch({ feedHiddenAlbums });
+    this.api.updateSettings({ feedHiddenAlbums }).subscribe((next) => this.settings.set(next));
   }
 
   patch(update: Partial<UserSettings>): void {

@@ -7,7 +7,9 @@ import { toMediaDto, type MediaDto } from '../media/media.dto.js';
 import { MediaService } from '../media/media.service.js';
 import { InjectConfig } from '../config/config.module.js';
 import type { AppConfig } from '../config/env.js';
+import { LibraryService } from '../library/library.service.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { feedAlbumsFilter } from './feed-albums.js';
 import { periodFilter, type FeedPeriod } from './feed-period.js';
 import { bucketRange, nextFeedPage, type BucketQuery, type FeedCursor } from './feed.algorithm.js';
 
@@ -17,6 +19,7 @@ export class FeedService {
     @InjectModel(Media.name) private readonly media: Model<Media>,
     private readonly mediaService: MediaService,
     private readonly settings: SettingsService,
+    private readonly library: LibraryService,
     @InjectConfig() private readonly config: AppConfig,
   ) {}
 
@@ -31,9 +34,12 @@ export class FeedService {
     const seed = input.seed || Math.random().toString(36).slice(2, 10);
     const period = input.period ?? null;
     const timeZone = this.config.timeZone || 'UTC';
+    const albums = feedAlbumsFilter(settings.feedHiddenAlbums, this.library);
 
     if (settings.feedMode === 'chronological') {
-      const extra = period ? periodFilter(period, Date.now(), timeZone) : undefined;
+      const periodOnly = period ? periodFilter(period, Date.now(), timeZone) : null;
+      const both = [periodOnly, albums].filter((f): f is QueryFilter<Media> => !!f && Object.keys(f).length > 0);
+      const extra = both.length ? { $and: both } : undefined;
       const page = await this.mediaService.search({ cursor: input.cursor, limit: input.limit, tags: [], tagMatch: 'all', person: [], character: [], bbox: undefined }, extra);
       return { mode: 'chronological', period, seed, ...page };
     }
@@ -57,7 +63,7 @@ export class FeedService {
       if (bucket === 'older') filter.$or = [{ takenAt }, { takenAt: null }];
       else filter.takenAt = takenAt;
       return this.media
-        .find({ $and: [filter, hidden, ...(extra ? [extra] : [])] })
+        .find({ $and: [filter, hidden, albums, ...(extra ? [extra] : [])] })
         .sort({ shuffleKey: 1, _id: 1 })
         .limit(limit)
         .lean();

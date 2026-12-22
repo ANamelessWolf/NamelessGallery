@@ -136,6 +136,8 @@ export interface UserSettings {
   showNsfw: boolean;
   /** Files tagged #Private are hidden everywhere unless this is on. */
   showPrivate: boolean;
+  /** Albums (category names, or the unsorted folder) left out of the daily feed. */
+  feedHiddenAlbums: string[];
 }
 
 export interface ScanReport {

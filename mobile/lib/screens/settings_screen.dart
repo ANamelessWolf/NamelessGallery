@@ -7,6 +7,7 @@ import '../core/api_client.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../widgets/server_picker.dart';
+import 'feed_albums_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -22,6 +23,13 @@ class SettingsScreen extends StatelessWidget {
           const ServerTile(),
           // Loaded again through the new address when it changes.
           _PrivacyTiles(key: ValueKey(session.server)),
+          ListTile(
+            leading: const Icon(Icons.dynamic_feed_outlined),
+            title: const Text('Albums in the feed'),
+            subtitle: const Text('Pick which albums the daily feed shows'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FeedAlbumsScreen())),
+          ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.people_outline),

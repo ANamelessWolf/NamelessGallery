@@ -65,3 +65,9 @@ label.check {
 h4 {
   margin: 8px 0 4px;
 }
+.albums {
+  display: grid;
+  gap: 6px;
+  max-height: 360px;
+  overflow: auto;
+}

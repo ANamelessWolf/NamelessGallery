@@ -23,6 +23,8 @@ export const userSettingsSchema = z.object({
   showNsfw: z.boolean(),
   /** Files tagged #Private are shown only when this is on. */
   showPrivate: z.boolean(),
+  /** Albums (category names, or the unsorted folder) left out of the daily feed. New albums are in. */
+  feedHiddenAlbums: z.array(z.string().trim().min(1).max(200)).max(500),
 });
 
 export type UserSettings = z.infer<typeof userSettingsSchema>;
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   editMode: 'copy',
   showNsfw: false,
   showPrivate: false,
+  feedHiddenAlbums: [],
 };
 
 /** Tags that hide their files everywhere unless their switch is on. */

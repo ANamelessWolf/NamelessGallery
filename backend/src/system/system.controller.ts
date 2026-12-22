@@ -23,6 +23,7 @@ const settingsPatchSchema = z
     feedWeights: feedWeightsSchema,
     showNsfw: z.boolean(),
     showPrivate: z.boolean(),
+    feedHiddenAlbums: z.array(z.string().trim().min(1).max(200)).max(500),
   })
   .partial();
 
