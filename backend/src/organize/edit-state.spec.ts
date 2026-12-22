@@ -50,6 +50,33 @@ describe('applyChanges', () => {
     expect(warnings).toEqual([]);
   });
 
+  it('leaves the collection when moved to another subcategory, keeping the tag', () => {
+    const { after, placementRequested } = applyChanges(base, { placement: { category: 'Travel', subcategory: 'Peru' } }, ctx);
+    expect(after.subcategory).toBe('Peru');
+    expect(after.primaryTag).toBeNull();
+    expect(after.tags).toEqual(['Beach', 'Summer']);
+    expect(placementRequested).toBe(true);
+  });
+
+  it('keeps the collection when the subcategory does not change', () => {
+    const { after } = applyChanges(base, { placement: { category: 'travel', subcategory: 'MEXICO' } }, ctx);
+    expect(after.primaryTag).toBe('Beach');
+  });
+
+  it('moves into a collection of the new subcategory, adding its tag', () => {
+    const { after } = applyChanges(base, { placement: { category: 'Travel', subcategory: 'Peru' }, primaryTag: 'Cusco' }, ctx);
+    expect(after.subcategory).toBe('Peru');
+    expect(after.primaryTag).toBe('Cusco');
+    expect(after.tags).toEqual(['Cusco', 'Beach', 'Summer']);
+  });
+
+  it('adding a tag alone never moves the file into a collection', () => {
+    const loose = { ...base, primaryTag: null };
+    const { after, placementRequested } = applyChanges(loose, { addTags: ['Cusco'] }, ctx);
+    expect(after.primaryTag).toBeNull();
+    expect(placementRequested).toBe(false);
+  });
+
   it('renames a tag and its folder', () => {
     const { after, placementRequested } = applyChanges(base, { renameTag: { from: 'beach', to: 'Playa' } }, ctx);
     expect(after.tags).toEqual(['Playa', 'Summer']);

@@ -210,7 +210,8 @@ class _PostCardState extends State<PostCard> {
   Widget _chip(QuickAction a) {
     final on = isActive(_media, a);
     final icon = switch (a.kind) {
-      QuickKind.subcategory || QuickKind.primaryTag => Icons.drive_file_move_outline,
+      QuickKind.subcategory => Icons.drive_file_move_outline,
+      QuickKind.primaryTag => Icons.collections_bookmark_outlined,
       QuickKind.person => Icons.person_outline,
       QuickKind.character => Icons.theater_comedy_outlined,
       _ => null,
@@ -224,7 +225,8 @@ class _PostCardState extends State<PostCard> {
       label: Text(a.kind == QuickKind.tag ? '#${a.name}' : a.name),
       tooltip: switch (a.kind) {
         QuickKind.subcategory => on ? 'Move back to ${_media.category}' : 'Move to ${_media.category}/${a.name}',
-        QuickKind.primaryTag => on ? 'Move up to ${_media.subcategory}' : 'Move to ${_media.subcategory}/${a.name}',
+        QuickKind.primaryTag =>
+          on ? 'Take out of the ${a.name} collection (stays in ${_media.subcategory})' : 'Move to the ${a.name} collection',
         _ => null,
       },
       selected: on,

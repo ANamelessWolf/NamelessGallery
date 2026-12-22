@@ -3,7 +3,7 @@ import { ApiService } from '../core/api.service';
 import { MediaEvents } from '../core/media-events';
 import { deleteMedia } from './delete-media';
 import { Media } from '../core/models';
-import { BulkEdit } from './bulk-edit';
+import { BulkEdit, commonFolder } from './bulk-edit';
 
 /** Selected media ids of one page. */
 export class Selection {
@@ -52,7 +52,7 @@ export class Selection {
       </div>
     }
     @if (editing()) {
-      <app-bulk-edit [ids]="selectedList()" [offset]="firstOffset()" (closed)="onClosed($event)" />
+      <app-bulk-edit [ids]="selectedList()" [offset]="firstOffset()" [folder]="selectedFolder()" (closed)="onClosed($event)" />
     }
   `,
   styles: `
@@ -78,6 +78,13 @@ export class SelectionBar {
   readonly firstOffset = computed(() => {
     const ids = this.selection().ids();
     return this.items().find((m) => ids.has(m.id))?.takenAtOffset ?? null;
+  });
+
+  /** The folder all selected files share (null when they differ or some are not loaded). */
+  readonly selectedFolder = computed(() => {
+    const ids = this.selection().ids();
+    const picked = this.items().filter((m) => ids.has(m.id));
+    return picked.length === ids.size ? commonFolder(picked) : null;
   });
 
   async delete(): Promise<void> {

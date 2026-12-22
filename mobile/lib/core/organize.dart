@@ -10,8 +10,9 @@ import 'dart:math' as math;
 List<String> splitList(String value) => value.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
 
 /// Builds the `changes` of `PATCH /media/bulk` for one file: tags, people and characters
-/// to add and remove (case-insensitive diff) and a new category / subcategory.
-/// Returns null when nothing changes.
+/// to add and remove (case-insensitive diff), a new category / subcategory and,
+/// when [setCollection] is true, the collection (`primaryTag`; null takes the files
+/// out of theirs). Returns null when nothing changes.
 Map<String, dynamic>? buildChanges({
   required List<String> beforeTags,
   required List<String> afterTags,
@@ -23,6 +24,8 @@ Map<String, dynamic>? buildChanges({
   required String? beforeSubcategory,
   required String category,
   required String subcategory,
+  bool setCollection = false,
+  String? collection,
 }) {
   String key(String s) => s.toLowerCase();
   ({List<String> add, List<String> remove}) diff(List<String> before, List<String> after) {
@@ -50,6 +53,7 @@ Map<String, dynamic>? buildChanges({
     if (characters.add.isNotEmpty) 'addCharacters': characters.add,
     if (characters.remove.isNotEmpty) 'removeCharacters': characters.remove,
     if (moved) 'placement': {'category': cat.isEmpty ? null : cat, 'subcategory': sub.isEmpty ? null : sub},
+    if (setCollection && sub.isNotEmpty) 'primaryTag': collection,
   };
   return changes.isEmpty ? null : changes;
 }

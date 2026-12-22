@@ -68,7 +68,11 @@ export const changesSchema = z
     tagToCharacter: tagNameSchema,
     /** Turns a character back into a topic tag. */
     characterToTag: tagNameSchema,
-    /** The tag that names the third folder level. null moves the file up to its subcategory. */
+    /**
+     * The collection: the tag (or character) that names the third folder level; the
+     * tag is added when missing. null moves the file up to its subcategory. A file
+     * moved to another subcategory leaves its collection unless this is given.
+     */
     primaryTag: folderNameSchema.nullable(),
     /** Moves files. category null = the unsorted folder. */
     placement: z.object({
@@ -197,8 +201,14 @@ export function applyChanges(before: EditableState, changes: Changes, ctx: Apply
 
   if (changes.placement) {
     placementRequested = true;
-    category = changes.placement.category;
-    subcategory = category ? changes.placement.subcategory : null;
+    const sameKey = (a: string | null, b: string | null) => (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
+    const nextCategory = changes.placement.category;
+    const nextSubcategory = nextCategory ? changes.placement.subcategory : null;
+    // A collection belongs to its subcategory: a file moved elsewhere stays at the
+    // new subcategory's level (keeping the tag) unless a collection is given there.
+    if (!sameKey(category, nextCategory) || !sameKey(subcategory, nextSubcategory)) primaryTag = null;
+    category = nextCategory;
+    subcategory = nextSubcategory;
   }
   if (changes.primaryTag !== undefined) {
     placementRequested = true;

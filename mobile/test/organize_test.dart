@@ -70,6 +70,24 @@ void main() {
       subcategory: subcategory,
     );
 
+    test('sends the collection only when asked, and only inside a subcategory', () {
+      Map<String, dynamic>? withCollection(String subcategory, String? name) => buildChanges(
+        beforeTags: const [],
+        afterTags: const [],
+        beforeCategory: 'Camera',
+        beforeSubcategory: 'Travels',
+        category: 'Camera',
+        subcategory: subcategory,
+        setCollection: true,
+        collection: name,
+      );
+      expect(withCollection('Travels', 'Cusco'), {'primaryTag': 'Cusco'});
+      expect(withCollection('Travels', null), {'primaryTag': null});
+      expect(withCollection('', 'Cusco'), {
+        'placement': {'category': 'Camera', 'subcategory': null},
+      });
+    });
+
     test('returns null when nothing changes', () {
       expect(changes(), isNull);
       expect(changes(after: ['beach', 'SUNSET']), isNull);

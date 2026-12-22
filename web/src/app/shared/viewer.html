@@ -73,6 +73,9 @@
             @if (m.subcategory) {
               <span> · {{ m.subcategory }}</span>
             }
+            @if (m.primaryTag) {
+              <span title="Collection"> · 🗂 {{ m.primaryTag }}</span>
+            }
           </a>
         } @else {
           <p class="muted">{{ m.inbox ? 'Not sorted yet' : 'Library root' }} ({{ m.root }})</p>
@@ -87,7 +90,7 @@
         @if (m.tags.length) {
           <div class="chips">
             @for (t of m.tags; track t; let first = $first) {
-              <a class="chip" [class.primary]="first && m.primaryTag" [routerLink]="['/search']" [queryParams]="{ tags: t }" (click)="close()">#{{ t }}</a>
+              <a class="chip" [class.primary]="first && m.primaryTag" [attr.title]="first && m.primaryTag ? 'Collection' : null" [routerLink]="['/search']" [queryParams]="{ tags: t }" (click)="close()">#{{ t }}</a>
             }
           </div>
         }
@@ -164,7 +167,7 @@
       <app-photo-editor [media]="m" (closed)="onCropped($event)" />
     }
     @if (editing()) {
-      <app-bulk-edit [ids]="[m.id]" [offset]="m.takenAtOffset" (closed)="onEdited($event)" />
+      <app-bulk-edit [ids]="[m.id]" [offset]="m.takenAtOffset" [folder]="{ category: m.category, subcategory: m.subcategory, collection: m.primaryTag }" (closed)="onEdited($event)" />
     }
   </div>
 }

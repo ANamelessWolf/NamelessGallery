@@ -9,6 +9,24 @@ import { AnilistResult, OperationDetail, Plan } from '../core/models';
 import { watchOperation } from '../core/operation-watch';
 import { BulkForm, buildChanges, emptyBulkForm, splitList } from './bulk-edit.model';
 import { PlanView } from './plan-view';
+import { NameCount } from './quick-classify';
+
+/** The folder some files share: category / subcategory / collection. */
+export interface FolderOf {
+  category: string | null;
+  subcategory: string | null;
+  collection: string | null;
+}
+
+/** The folder all these files share, or null when they differ. */
+export function commonFolder(items: Array<{ category: string | null; subcategory: string | null; primaryTag: string | null }>): FolderOf | null {
+  if (!items.length) return null;
+  const [first] = items;
+  const same = items.every((m) => m.category === first.category && m.subcategory === first.subcategory);
+  if (!same) return null;
+  const collection = items.every((m) => m.primaryTag === first.primaryTag) ? first.primaryTag : null;
+  return { category: first.category, subcategory: first.subcategory, collection };
+}
 
 export function errorMessage(err: unknown): string {
   if (err instanceof HttpErrorResponse) {
@@ -61,21 +79,46 @@ export function errorMessage(err: unknown): string {
 
           <fieldset>
             <legend>Folder</legend>
-            <label class="check"><input type="checkbox" name="move" [(ngModel)]="form.move" /> Move to another category</label>
-            @if (form.move) {
-              <label>Category <input name="category" [(ngModel)]="form.category" list="bulk-categories" placeholder="Empty = unsorted folder" /></label>
-              <label>Subcategory <input name="subcategory" [(ngModel)]="form.subcategory" [disabled]="!form.category" /></label>
-            }
-            <label>
-              Primary tag (third folder level)
-              <select name="primaryTag" [(ngModel)]="form.primaryTag">
-                <option value="keep">Keep</option>
-                <option value="set">Set…</option>
-                <option value="clear">Remove (move up to the subcategory)</option>
-              </select>
+            <label class="check span">
+              <input type="checkbox" name="move" [(ngModel)]="form.move" (ngModelChange)="loadFolders()" /> Move to another category or subcategory
             </label>
-            @if (form.primaryTag === 'set') {
-              <label>Tag <input name="primaryTagValue" [(ngModel)]="form.primaryTagValue" list="bulk-topics" /></label>
+            @if (form.move) {
+              <label>
+                Category
+                <input name="category" [(ngModel)]="form.category" (ngModelChange)="loadFolders()" list="bulk-categories" placeholder="Empty = unsorted folder" />
+              </label>
+              <label>
+                Subcategory
+                <input name="subcategory" [(ngModel)]="form.subcategory" (ngModelChange)="loadFolders()" [disabled]="!form.category" list="bulk-subcategories" />
+              </label>
+            }
+            @if (target()?.subcategory; as sub) {
+              <label>
+                Collection in {{ sub }}
+                <select name="collection" [(ngModel)]="form.collection">
+                  <option value="keep">{{ keepLabel() }}</option>
+                  <option value="clear">None (stay in {{ sub }})</option>
+                  @for (c of collections(); track c.name) {
+                    <option [value]="'c:' + c.name">{{ c.name }} ({{ c.count }})</option>
+                  }
+                  <option value="new">New collection…</option>
+                </select>
+              </label>
+              @if (form.collection === 'new') {
+                <label>
+                  Tag or character
+                  <input name="collectionValue" [(ngModel)]="form.collectionValue" list="bulk-collection-names" placeholder="Pick or type a tag" />
+                </label>
+              }
+              <p class="hint span">
+                A collection is a folder inside the subcategory named after a tag. Moving files into one adds the tag if they
+                don't have it. Adding a tag alone doesn't move them, and moving them to another subcategory takes them out of
+                their collection (they keep the tag).
+              </p>
+            } @else if (target()) {
+              <p class="hint span">Collections live inside a subcategory: pick one to choose a collection.</p>
+            } @else if (!form.move) {
+              <p class="hint span">The files are in different folders: move them to one subcategory to choose a collection.</p>
             }
           </fieldset>
 
@@ -191,6 +234,19 @@ export function errorMessage(err: unknown): string {
           }
         }
       </datalist>
+      <datalist id="bulk-collection-names">
+        @for (t of tags().topics; track t.name) {
+          <option [value]="t.name"></option>
+        }
+        @for (c of tags().characters; track c.name) {
+          <option [value]="c.name">character</option>
+        }
+      </datalist>
+      <datalist id="bulk-subcategories">
+        @for (s of subcategories(); track s.name) {
+          <option [value]="s.name"></option>
+        }
+      </datalist>
       <datalist id="bulk-categories">
         @for (c of categories(); track c.name) {
           <option [value]="c.name"></option>
@@ -205,11 +261,21 @@ export class BulkEdit implements OnInit {
   readonly ids = input.required<string[]>();
   /** Offset used to prefill "Set date" (e.g. the first item's). */
   readonly offset = input<string | null>(null);
+  /** The folder all the files share; null when they are in different folders. */
+  readonly folder = input<FolderOf | null>(null);
   /** Emits true when an operation ran, so the page can reload. */
   readonly closed = output<boolean>();
 
   readonly tags = toSignal(this.api.tags(), { initialValue: { topics: [], people: [], characters: [] } });
   readonly categories = toSignal(this.api.categories(), { initialValue: [] });
+  /** Where the files end up (the move fields, or where they are); null when unknown. */
+  readonly target = signal<{ category: string | null; subcategory: string | null } | null>(null);
+  /** Collections of the target subcategory, most used first. */
+  readonly collections = signal<NameCount[]>([]);
+  /** Subcategories of the target category, for the move field. */
+  readonly subcategories = signal<NameCount[]>([]);
+  private folderSub?: Subscription;
+  private folderTimer?: ReturnType<typeof setTimeout>;
 
   form: BulkForm = emptyBulkForm();
   readonly plan = signal<Plan | null>(null);
@@ -229,12 +295,48 @@ export class BulkEdit implements OnInit {
     inject(DestroyRef).onDestroy(() => {
       this.watch?.unsubscribe();
       this.lookupSub?.unsubscribe();
+      this.folderSub?.unsubscribe();
       clearTimeout(this.lookupTimer);
+      clearTimeout(this.folderTimer);
     });
   }
 
   ngOnInit(): void {
     if (this.offset()) this.form.dateOffset = this.offset()!;
+    this.loadFolders();
+  }
+
+  keepLabel(): string {
+    const current = this.folder()?.collection;
+    if (this.form.move) return "Don't change (none if the subcategory changes)";
+    return current ? `Keep "${current}"` : "Don't change";
+  }
+
+  /** Follows the target folder: its collections and, when moving, the category's subcategories. */
+  loadFolders(): void {
+    const category = this.form.move ? this.form.category.trim() || null : (this.folder()?.category ?? null);
+    const subcategory = !category ? null : this.form.move ? this.form.subcategory.trim() || null : (this.folder()?.subcategory ?? null);
+    const known = this.form.move || !!this.folder();
+    this.target.set(known ? { category, subcategory } : null);
+    // A collection picked from the old list may not exist in the new folder.
+    if (this.form.collection.startsWith('c:') || !subcategory) this.form.collection = 'keep';
+    clearTimeout(this.folderTimer);
+    this.folderSub?.unsubscribe();
+    if (!category) {
+      this.collections.set([]);
+      this.subcategories.set([]);
+      return;
+    }
+    const none = of(null);
+    this.folderTimer = setTimeout(() => {
+      this.folderSub = forkJoin({
+        root: this.form.move ? this.api.suggestions(category, null).pipe(catchError(() => none)) : none,
+        sub: subcategory ? this.api.suggestions(category, subcategory).pipe(catchError(() => none)) : none,
+      }).subscribe(({ root, sub }) => {
+        this.subcategories.set(root?.subcategories ?? []);
+        this.collections.set(sub?.primaryTags ?? []);
+      });
+    }, 250);
   }
 
   canApply(): boolean {

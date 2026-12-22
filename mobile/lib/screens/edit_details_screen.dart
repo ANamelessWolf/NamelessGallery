@@ -8,8 +8,8 @@ import '../widgets/character_picker.dart';
 import '../widgets/person_picker.dart';
 import '../widgets/plan_flow.dart';
 
-/// Edits the tags, people, characters and the category / subcategory (folder)
-/// of one file or of a group. A group shows only the names all its files
+/// Edits the tags, people, characters and the folder (category / subcategory /
+/// collection) of one file or of a group. A group shows only the names all its files
 /// share; the others are left as they are. Pops with `true` when an operation ran.
 class EditDetailsScreen extends StatefulWidget {
   EditDetailsScreen({super.key, required MediaItem media}) : items = [media];
@@ -32,7 +32,14 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
   late final _beforeSubcategory = _beforeCategory.mixed
       ? (value: null, mixed: true)
       : commonValue([for (final m in _items) m.subcategory]);
-  late final String? _primaryTag = commonValue([for (final m in _items) m.primaryTag]).value;
+  late final _beforeCollection = commonValue([for (final m in _items) m.primaryTag]);
+  late final String? _primaryTag = _beforeCollection.value;
+
+  /// The collection picked here; only sent when [_collectionPicked].
+  String? _collection;
+  bool _collectionPicked = false;
+  List<NameCount> _collections = [];
+  String? _collectionsOf;
 
   late final List<String> _tags = [..._beforeTags];
   late final List<String> _people = [..._beforePeople];
@@ -45,6 +52,7 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
   FocusNode? _tagFocus;
 
   List<String> _topics = [];
+  List<String> _characterNames = [];
   List<String> _categories = [];
   List<String> _subcategories = [];
   String? _subcategoriesOf;
@@ -54,12 +62,18 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     super.initState();
     final api = context.read<ApiClient>();
     api.tags().then((t) {
-      if (mounted) setState(() => _topics = t.topics.map((e) => e.name).toList());
+      if (mounted) {
+        setState(() {
+          _topics = t.topics.map((e) => e.name).toList();
+          _characterNames = t.characters.map((e) => e.name).toList();
+        });
+      }
     }, onError: (_) {});
     api.categories().then((c) {
       if (mounted) setState(() => _categories = c.map((e) => e.name).toList());
     }, onError: (_) {});
     _loadSubcategories();
+    _loadCollections();
   }
 
   @override
@@ -87,6 +101,151 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     } catch (_) {
       // Suggestions only.
     }
+  }
+
+  String get _targetCategory => _category.text.trim();
+  String get _targetSubcategory => _targetCategory.isEmpty ? '' : _subcategory.text.trim();
+
+  /// The files go to another folder (a collection belongs to its subcategory).
+  bool get _moved =>
+      _targetCategory != (_beforeCategory.value ?? '') || _targetSubcategory != (_beforeSubcategory.value ?? '');
+
+  /// The collection the files end up in when nothing is picked here.
+  String? get _shownCollection => _collectionPicked ? _collection : (_moved ? null : _beforeCollection.value);
+
+  bool get _setCollection {
+    if (!_collectionPicked || _targetSubcategory.isEmpty) return false;
+    if (_moved || _beforeCollection.mixed) return true;
+    return (_collection ?? '').toLowerCase() != (_beforeCollection.value ?? '').toLowerCase();
+  }
+
+  Future<void> _loadCollections() async {
+    final cat = _targetCategory;
+    final sub = _targetSubcategory;
+    final key = '$cat|$sub';
+    if (key == _collectionsOf) return;
+    _collectionsOf = key;
+    final known = sub == _beforeSubcategory.value || _subcategories.contains(sub);
+    if (cat.isEmpty || sub.isEmpty || !known) {
+      setState(() => _collections = []);
+      return;
+    }
+    try {
+      final s = await context.read<ApiClient>().suggestions(cat, sub);
+      if (mounted && _collectionsOf == key) setState(() => _collections = s.primaryTags);
+    } catch (_) {
+      // Suggestions only.
+    }
+  }
+
+  void _folderChanged() {
+    // A collection picked for another folder does not belong here.
+    if (_collectionPicked && '$_targetCategory|$_targetSubcategory' != _collectionsOf) {
+      setState(() {
+        _collectionPicked = false;
+        _collection = null;
+      });
+    }
+    _loadCollections();
+  }
+
+  Future<void> _pickCollection() async {
+    final sub = _targetSubcategory;
+    final current = _shownCollection;
+    final choice = await _withoutFocus(
+      () => showModalBottomSheet<({String? name, bool create})>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (context) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                ListTile(
+                  title: Text('Collection in $sub', style: Theme.of(context).textTheme.titleMedium),
+                  subtitle: const Text('A folder inside the subcategory named after a tag. Moving here adds the tag if missing.'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.folder_outlined),
+                  title: Text('None (stay in $sub)'),
+                  selected: current == null,
+                  onTap: () => Navigator.pop(context, (name: null, create: false)),
+                ),
+                for (final c in _collections)
+                  ListTile(
+                    leading: const Icon(Icons.collections_bookmark_outlined),
+                    title: Text(c.name),
+                    trailing: Text('${c.count}'),
+                    selected: current?.toLowerCase() == c.name.toLowerCase(),
+                    onTap: () => Navigator.pop(context, (name: c.name, create: false)),
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.add),
+                  title: const Text('New collection…'),
+                  onTap: () => Navigator.pop(context, (name: null, create: true)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    var name = choice.name;
+    if (choice.create) {
+      name = await _withoutFocus(() => _newCollectionName(sub));
+      if (name == null || !mounted) return;
+    }
+    setState(() {
+      _collectionPicked = true;
+      _collection = name;
+    });
+  }
+
+  /// Asks for the tag (or character) that names a new collection.
+  Future<String?> _newCollectionName(String sub) {
+    final options = [..._topics, ..._characterNames];
+    var text = '';
+    return showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) {
+          final v = text.trim();
+          final problem = v.contains(';') ? 'Tags cannot contain ";"' : folderNameProblem(v);
+          return AlertDialog(
+            title: Text('New collection in $sub'),
+            content: Autocomplete<String>(
+              optionsBuilder: (value) {
+                final q = value.text.trim().toLowerCase();
+                if (q.isEmpty) return const [];
+                return options.where((o) => o.toLowerCase().contains(q)).take(8);
+              },
+              onSelected: (o) => setDialog(() => text = o),
+              fieldViewBuilder: (context, controller, focus, onSubmit) => TextField(
+                controller: controller,
+                focusNode: focus,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Tag or character',
+                  helperText: 'Pick an existing one or type a new tag',
+                  errorText: problem,
+                ),
+                onChanged: (t) => setDialog(() => text = t),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+              TextButton(
+                onPressed: v.isEmpty || problem != null ? null : () => Navigator.pop(context, v),
+                child: const Text('Choose'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   bool _hasTag(String t) => _tags.any((e) => e.toLowerCase() == t.toLowerCase());
@@ -164,6 +323,8 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     beforeSubcategory: _beforeSubcategory.value,
     category: _category.text,
     subcategory: _subcategory.text,
+    setCollection: _setCollection,
+    collection: _collection,
   );
 
   Future<void> _save() async {
@@ -186,6 +347,8 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     final muted = Theme.of(context).colorScheme.outline;
     final valid = _categoryError == null && _subcategoryError == null;
     final primary = _primaryTag;
+    final shown = _shownCollection;
+    final targetSub = _targetSubcategory;
     final mixedFolder = _beforeCategory.mixed || _beforeSubcategory.mixed;
     return Scaffold(
       appBar: AppBar(
@@ -248,8 +411,8 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 _isGroup
-                    ? '"$primary" names the folder of these files; removing it moves them up to their subcategory.'
-                    : '"$primary" names the folder of this file; removing it moves the file up to its subcategory.',
+                    ? '"$primary" is the collection of these files; removing the tag takes them out of it.'
+                    : '"$primary" is the collection of this file; removing the tag takes it out of it.',
                 style: TextStyle(color: muted, fontSize: 12),
               ),
             ),
@@ -303,7 +466,7 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
             options: () => _categories,
             error: _categoryError,
             onChanged: () {
-              _loadSubcategories();
+              _loadSubcategories().then((_) => _folderChanged());
             },
           ),
           const SizedBox(height: 12),
@@ -314,16 +477,36 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
             options: () => _subcategories,
             error: _subcategoryError,
             enabled: _category.text.trim().isNotEmpty,
+            onChanged: _folderChanged,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            enabled: targetSub.isNotEmpty,
+            leading: const Icon(Icons.collections_bookmark_outlined),
+            title: const Text('Collection'),
+            subtitle: Text(
+              targetSub.isEmpty
+                  ? 'Collections live inside a subcategory'
+                  : !_collectionPicked && !_moved && _beforeCollection.mixed
+                  ? 'Mixed (each file keeps its own)'
+                  : shown ?? 'None (stays in $targetSub)',
+            ),
+            trailing: const Icon(Icons.arrow_drop_down),
+            onTap: _pickCollection,
+          ),
           Text(
             mixedFolder
                 ? 'The files are in different folders: an empty field keeps each one where it is. '
-                      'Filling it in moves all of them to Category/Subcategory${primary != null ? '/$primary' : ''}. '
-                      'You will see a preview first.'
+                      'Filling it in moves all of them to Category/Subcategory. You will see a preview first.'
                 : 'Changing them moves the ${_isGroup ? 'files' : 'file'} to '
-                      'Category/Subcategory${primary != null ? '/$primary' : ''}. '
+                      'Category/Subcategory${shown != null && targetSub.isNotEmpty ? '/$shown' : ''}. '
                       'An empty category moves ${_isGroup ? 'them' : 'it'} to the unsorted folder. You will see a preview first.',
+            style: TextStyle(color: muted, fontSize: 12),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Adding a tag never moves a file into a collection, and moving it to another subcategory takes it out of its collection (it keeps the tag).',
             style: TextStyle(color: muted, fontSize: 12),
           ),
         ],

@@ -14,7 +14,7 @@ export interface NameCount {
 export interface FolderSuggestions {
   /** Category root: subcategories (move). */
   subcategories: NameCount[];
-  /** Subcategory: third-level folders (move). */
+  /** Subcategory: its collections, the third-level folders named after a tag (move). */
   primaryTags: NameCount[];
   /** Subcategory: people used there (metadata). */
   people: NameCount[];

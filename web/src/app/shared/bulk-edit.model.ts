@@ -10,8 +10,12 @@ export interface BulkForm {
   removePeople: string;
   addCharacters: string;
   removeCharacters: string;
-  primaryTag: Mode3;
-  primaryTagValue: string;
+  /**
+   * Collection (third folder level, always a tag or character): "keep", "clear"
+   * (stay in the subcategory), "new" (collectionValue) or "c:<name>" (an existing one).
+   */
+  collection: string;
+  collectionValue: string;
   move: boolean;
   category: string;
   subcategory: string;
@@ -35,8 +39,8 @@ export function emptyBulkForm(offset = browserOffset()): BulkForm {
     removePeople: '',
     addCharacters: '',
     removeCharacters: '',
-    primaryTag: 'keep',
-    primaryTagValue: '',
+    collection: 'keep',
+    collectionValue: '',
     move: false,
     category: '',
     subcategory: '',
@@ -79,6 +83,13 @@ export function parseLatLng(value: string): { lat: number; lng: number } | null 
   return { lat, lng };
 }
 
+/** The collection the form moves the files into, or null. */
+export function collectionName(form: Pick<BulkForm, 'collection' | 'collectionValue'>): string | null {
+  if (form.collection.startsWith('c:')) return form.collection.slice(2);
+  if (form.collection === 'new') return form.collectionValue.trim() || null;
+  return null;
+}
+
 /** Turns the form into an API change request, or the list of problems. */
 export function buildChanges(form: BulkForm): { changes: Changes; errors: string[] } {
   const changes: Changes = {};
@@ -97,10 +108,12 @@ export function buildChanges(form: BulkForm): { changes: Changes; errors: string
     if (values.length) (changes as Record<string, unknown>)[key] = values;
   }
 
-  if (form.primaryTag === 'set') {
-    if (!form.primaryTagValue.trim()) errors.push('Enter the primary tag');
-    else changes.primaryTag = form.primaryTagValue.trim();
-  } else if (form.primaryTag === 'clear') {
+  const collection = collectionName(form);
+  if (form.collection === 'new' && !collection) errors.push('Pick or type the tag that names the collection');
+  else if (collection) {
+    if (collection.includes(';')) errors.push('Tags cannot contain ";"');
+    changes.primaryTag = collection;
+  } else if (form.collection === 'clear') {
     changes.primaryTag = null;
   }
 
@@ -108,6 +121,7 @@ export function buildChanges(form: BulkForm): { changes: Changes; errors: string
     const category = form.category.trim();
     const subcategory = form.subcategory.trim();
     if (!category && subcategory) errors.push('A subcategory needs a category');
+    if (collection && !subcategory) errors.push('A collection needs a category and a subcategory');
     changes.placement = { category: category || null, subcategory: category ? subcategory || null : null };
   }
 

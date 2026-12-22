@@ -117,7 +117,7 @@
         }
         @if (r.personFolders.length) {
           <h4>Third-level folders named like a person</h4>
-          <p class="small muted">A person can't be the primary tag. Consider moving these files up one level and keeping the person tag.</p>
+          <p class="small muted">A person can't be a collection. Consider moving these files up one level and keeping the person tag.</p>
           <ul class="paths">
             @for (f of r.personFolders; track f) {
               <li>{{ f }}</li>

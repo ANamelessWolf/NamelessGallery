@@ -32,9 +32,9 @@ Writing in place rewrites the whole file: a large video can take minutes, so met
 | --- | --- |
 | `addTags`, `removeTags` | Topic tags (`dc:subject`, and IPTC/XP keywords for JPEG) |
 | `addPeople`, `removePeople` | People (`PersonInImage` + `dc:subject`) |
-| `renameTag: { from, to }` | Renames a tag or person; renames its folder when it is the primary tag |
+| `renameTag: { from, to }` | Renames a tag or person; renames its folder when it names a collection |
 | `tagToPerson`, `personToTag` | Moves a name between topics and people |
-| `primaryTag: string \| null` | Third folder level. `null` moves the file up to its subcategory |
+| `primaryTag: string \| null` | The collection (third folder level, shown as "Collection" in the apps): a tag or character, added to the file when missing. `null` moves the file up to its subcategory |
 | `placement: { category, subcategory }` | Moves the file. `category: null` = the unsorted folder |
 | `description: string \| null` | `dc:description` |
 | `favorite: boolean` | `Rating` 5, or 0 when unmarking a rating ≥ 4 |
@@ -44,9 +44,11 @@ Writing in place rewrites the whole file: a large video can take minutes, so met
 
 Library rules applied by the planner:
 
-- A person is never the primary tag; asking for it is ignored with a warning.
-- A primary tag needs a category and a subcategory (three-level rule).
-- Removing the primary tag from a file's tags moves it up one level.
+- A person is never a collection; asking for it is ignored with a warning.
+- A collection needs a category and a subcategory (three-level rule).
+- Removing the collection's tag from a file's tags moves it up one level.
+- Adding a tag never moves a file into a collection.
+- A `placement` to another subcategory takes the file out of its collection (it keeps the tag) unless `primaryTag` names one there. A `placement` to the same subcategory keeps it.
 - Folders deeper than three levels are never flattened unless the request moves those files explicitly.
 - Formats ExifTool cannot write (AVI, MKV, WebM) can still be moved; their metadata changes are skipped with a warning.
 

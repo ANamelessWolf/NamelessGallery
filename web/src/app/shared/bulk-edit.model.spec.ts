@@ -15,6 +15,16 @@ describe('bulk edit form', () => {
     });
   });
 
+  it('moves into an existing or a new collection, or out of one', () => {
+    const empty = emptyBulkForm('+00:00');
+    expect(buildChanges({ ...empty, collection: 'c:Corona Capital' }).changes).toEqual({ primaryTag: 'Corona Capital' });
+    expect(buildChanges({ ...empty, collection: 'new', collectionValue: ' Cusco ' }).changes).toEqual({ primaryTag: 'Cusco' });
+    expect(buildChanges({ ...empty, collection: 'new' }).errors).toEqual(['Pick or type the tag that names the collection']);
+    expect(buildChanges({ ...empty, collection: 'clear' }).changes).toEqual({ primaryTag: null });
+    const moved = { ...empty, move: true, category: 'Travel', subcategory: '', collection: 'new', collectionValue: 'Cusco' };
+    expect(buildChanges(moved).errors).toEqual(['A collection needs a category and a subcategory']);
+  });
+
   it('moves to the unsorted folder with an empty category', () => {
     const form = { ...emptyBulkForm('+00:00'), move: true };
     expect(buildChanges(form).changes.placement).toEqual({ category: null, subcategory: null });

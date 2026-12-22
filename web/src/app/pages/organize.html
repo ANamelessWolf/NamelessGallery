@@ -74,7 +74,7 @@
 
   @case ('tags') {
     <p class="muted">
-      Renaming a tag rewrites every file that has it (and renames its folder when it is a primary tag). Marking a tag as a
+      Renaming a tag rewrites every file that has it (and renames its folder when it names a collection). Marking a tag as a
       person moves it to <code>PersonInImage</code>; people are never folder names, so those files move up one level.
       Marking it as a character moves it to <code>lr:hierarchicalSubject</code> (<code>Characters|Name</code>); a character can
       still name a folder.
@@ -90,7 +90,7 @@
             <td>
               <a [routerLink]="['/search']" [queryParams]="searchParams(t)">{{ kindIcon[t.kind] }}{{ t.name }}</a>
             </td>
-            <td>{{ t.kind }}@if (t.primaryCount) {<span class="muted small"> · folder for {{ t.primaryCount }}</span>}</td>
+            <td>{{ t.kind }}@if (t.primaryCount) {<span class="muted small"> · collection of {{ t.primaryCount }}</span>}</td>
             <td>{{ t.count }}</td>
             <td>
               <form class="inline" (ngSubmit)="rename(t)">
@@ -116,7 +116,7 @@
       <p class="muted small">Last sync: {{ scan.finishedAt | date: 'medium' }}</p>
       <section class="card">
         <h2>Person folders</h2>
-        <p class="muted">Third-level folders named after a person. People are never the primary tag: move the files up and keep the person in their metadata.</p>
+        <p class="muted">Third-level folders named after a person. A person is never a collection: move the files up and keep the person in their metadata.</p>
         @for (f of scan.personFolders; track f) {
           <div class="issue">
             <code>{{ f }}</code>

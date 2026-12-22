@@ -66,6 +66,9 @@ import { Thumb } from './thumb';
               @case ('character') {
                 🎭 {{ a.name }}
               }
+              @case ('primaryTag') {
+                🗂 {{ a.name }}
+              }
               @default {
                 📁 {{ a.name }}
               }
@@ -167,7 +170,7 @@ export class PostCard {
       case 'subcategory':
         return on ? `Move back to ${m.category}` : `Move to ${m.category}/${a.name}`;
       case 'primaryTag':
-        return on ? `Move up to ${m.subcategory}` : `Move to ${m.subcategory}/${a.name}`;
+        return on ? `Take out of the ${a.name} collection (stays in ${m.subcategory})` : `Move to the ${a.name} collection`;
       case 'person':
       case 'character':
         return on ? `Remove ${a.name}` : `Add ${a.name}`;

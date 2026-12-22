@@ -33,10 +33,11 @@ Root: `docker-compose.yml` (+ `docker-compose.dev.yml`), `.env.example`, `backen
 
 ## Library rules
 
-- `<category>/<subcategory>/<primaryTag>/<file>`, max three folder levels; deeper is reported, never flattened.
-- The folder gives the primary tag (not the order of `dc:subject`). A person is never the primary tag.
+- `<category>/<subcategory>/<collection>/<file>`, max three folder levels; deeper is reported, never flattened.
+- A collection (UI name; `primaryTag` in code and API) is a third-level folder named after a tag or character. The folder gives it (not the order of `dc:subject`). A person is never a collection.
+- Moving a file into a collection adds the tag if missing; adding a tag never moves a file; moving a file to another subcategory takes it out of its collection (the tag stays).
 - `tags` = `dc:subject` (+ IPTC Keywords / XPKeywords) minus `PersonInImage` and characters.
-- Characters = `lr:hierarchicalSubject` entries `Characters|Name`; unlike people, a character can be the primary tag.
+- Characters = `lr:hierarchicalSubject` entries `Characters|Name`; unlike people, a character can be a collection.
 - Files are identified by content hash, so moves made in Explorer are detected.
 - Inbox folders (`INBOX_FOLDERS`, e.g. Camera Roll) and `UNSORTED_FOLDER` are not categories (its files have none), but the unsorted folder is listed as an album.
 
