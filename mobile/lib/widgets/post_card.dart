@@ -3,19 +3,22 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
+import '../core/feed_autoplay.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/quick_classify.dart';
+import 'feed_video.dart';
 import 'thumb.dart';
 
 /// One feed post with quick classification (see quick_classify.dart): its
 /// names as search links, then the favorite star, the names it has (tap to
 /// remove) and folder moves, then a search box to add existing names. Taps
 /// apply right away, one operation at a time per file; [onChanged] gets the
-/// updated file.
+/// updated file. With [autoplay], a video plays in place while it is on screen.
 class PostCard extends StatefulWidget {
-  const PostCard({super.key, required this.media, required this.onOpen, required this.onChanged});
+  const PostCard({super.key, required this.media, required this.onOpen, required this.onChanged, this.autoplay});
   final MediaItem media;
+  final FeedAutoplay? autoplay;
   final VoidCallback onOpen;
   final ValueChanged<MediaItem> onChanged;
 
@@ -131,9 +134,15 @@ class _PostCardState extends State<PostCard> {
             onTap: widget.onOpen,
             child: AspectRatio(
               aspectRatio: m.aspectRatio.clamp(0.8, 1.91),
-              child: Hero(
-                tag: 'media-${m.id}',
-                child: MediaThumb(media: m, size: ThumbSize.large),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Hero(
+                    tag: 'media-${m.id}',
+                    child: MediaThumb(media: m, size: ThumbSize.large),
+                  ),
+                  if (m.isVideo && widget.autoplay != null) FeedVideo(media: m, autoplay: widget.autoplay!),
+                ],
               ),
             ),
           ),

@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
+import '../core/feed_autoplay.dart';
 import '../core/home_signal.dart';
 import '../core/media_events.dart';
 import '../core/models.dart';
@@ -66,6 +68,37 @@ class _FeedScreenState extends State<FeedScreen> with RemovesChangedMedia {
 
   void _changed() => setState(() {});
 
+  /// The video on screen plays muted; none while the feed is not seen.
+  final _autoplay = FeedAutoplay();
+  final _viewportKey = GlobalKey();
+  ValueListenable<TickerModeData>? _tickers;
+  late final AppLifecycleListener _lifecycle;
+
+  Rect? _viewport() {
+    final box = _viewportKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  /// Another tab or a pushed screen (the viewer) turns this one's tickers off.
+  void _suspendIfHidden() {
+    final seen = _tickers?.value.enabled ?? true;
+    final foreground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _autoplay.suspended = !seen || !foreground;
+    if (seen && foreground) _autoplay.measureSoon();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tickers = TickerMode.getValuesNotifier(context);
+    if (tickers != _tickers) {
+      _tickers?.removeListener(_suspendIfHidden);
+      _tickers = tickers..addListener(_suspendIfHidden);
+      _suspendIfHidden();
+    }
+  }
+
   /// Bumped when #NSFW / #Private visibility changes in Settings.
   late final ValueNotifier<int> _visibility = context.read<ApiClient>().visibilityVersion;
 
@@ -73,6 +106,8 @@ class _FeedScreenState extends State<FeedScreen> with RemovesChangedMedia {
   void initState() {
     super.initState();
     _list.loadMore();
+    _autoplay.viewport = _viewport;
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _suspendIfHidden());
     homePressed.addListener(_toTop);
     _visibility.addListener(_refresh);
   }
@@ -81,6 +116,9 @@ class _FeedScreenState extends State<FeedScreen> with RemovesChangedMedia {
   void dispose() {
     homePressed.removeListener(_toTop);
     _visibility.removeListener(_refresh);
+    _tickers?.removeListener(_suspendIfHidden);
+    _lifecycle.dispose();
+    _autoplay.dispose();
     _scroll.dispose();
     _list.dispose();
     super.dispose();
@@ -109,11 +147,15 @@ class _FeedScreenState extends State<FeedScreen> with RemovesChangedMedia {
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: NotificationListener<ScrollNotification>(
-          onNotification: (n) => loadMoreOnScroll(n, _list.loadMore),
+          onNotification: (n) {
+            if (n.depth == 0) _autoplay.measureSoon(); // after layout: positions are new then
+            return loadMoreOnScroll(n, _list.loadMore);
+          },
           // The feed stops at its end: no stretch or bounce past the last post.
           child: ScrollConfiguration(
             behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
             child: CustomScrollView(
+              key: _viewportKey,
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
               slivers: [
@@ -146,6 +188,7 @@ class _FeedScreenState extends State<FeedScreen> with RemovesChangedMedia {
                         media: _list.items[i],
                         onOpen: () => _open(i),
                         onChanged: (m) => _list.items[i] = m,
+                        autoplay: _autoplay,
                       ),
                     ),
                   ),

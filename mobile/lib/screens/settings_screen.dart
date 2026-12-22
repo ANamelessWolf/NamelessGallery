@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
+import '../core/feed_autoplay.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../widgets/server_picker.dart';
@@ -23,6 +24,16 @@ class SettingsScreen extends StatelessWidget {
           const ServerTile(),
           // Loaded again through the new address when it changes.
           _PrivacyTiles(key: ValueKey(session.server)),
+          ValueListenableBuilder(
+            valueListenable: FeedAutoplayPrefs.enabled,
+            builder: (context, on, _) => SwitchListTile(
+              secondary: const Icon(Icons.play_circle_outline),
+              title: const Text('Play videos in the feed'),
+              subtitle: const Text('Muted, while the video is on screen. Only on this device'),
+              value: on,
+              onChanged: FeedAutoplayPrefs.set,
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.dynamic_feed_outlined),
             title: const Text('Albums in the feed'),

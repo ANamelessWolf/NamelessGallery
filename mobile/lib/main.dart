@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'core/api_client.dart';
+import 'core/feed_autoplay.dart';
 import 'core/session.dart';
 import 'router.dart';
 
@@ -10,6 +11,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final session = Session();
   await session.load();
+  await FeedAutoplayPrefs.load();
   runApp(NamelessGalleryApp(session: session));
 }
 
