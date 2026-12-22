@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { combineLatest, switchMap } from 'rxjs';
 import { ApiService } from '../core/api.service';
+import { MediaEvents } from '../core/media-events';
 import { Media, MediaFilters, MediaType, NO_SUBCATEGORY } from '../core/models';
 import { joinNames, splitNames, splitTyped } from '../core/names';
 import { PagedList } from '../core/paged-list';
@@ -45,7 +47,12 @@ export class Search {
   readonly favorite = input<string>();
 
   readonly categories = toSignal(this.api.categories(), { initialValue: [] });
-  readonly allTags = toSignal(this.api.tags(), { initialValue: { topics: [], people: [], characters: [] } });
+  private readonly events = inject(MediaEvents);
+  /** Names and counts; read again after files are edited or deleted. */
+  readonly allTags = toSignal(
+    combineLatest([toObservable(this.events.edited), toObservable(this.events.deleted)]).pipe(switchMap(() => this.api.tags())),
+    { initialValue: { topics: [], people: [], characters: [] } },
+  );
   readonly noSub = NO_SUBCATEGORY;
 
   /** Editable copy of the filters; applied to the URL on submit. */

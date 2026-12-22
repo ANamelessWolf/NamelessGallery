@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, li
 import { RouterLink } from '@angular/router';
 import { firstValueFrom, lastValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
+import { MediaEvents } from '../core/media-events';
 import { Media } from '../core/models';
 import { joinNames } from '../core/names';
 import { watchOperation } from '../core/operation-watch';
@@ -123,6 +124,7 @@ export class PostCard {
   /** A name as a search URL value (names with a comma need it). */
   readonly names = joinNames;
   private readonly api = inject(ApiService);
+  private readonly events = inject(MediaEvents);
   readonly media = input.required<Media>();
   readonly open = output<void>();
   /** The file after a shortcut was applied. */
@@ -200,6 +202,7 @@ export class PostCard {
       }
       const fresh = await firstValueFrom(this.api.mediaItem(m.id));
       this.current.set(fresh);
+      this.events.markEdited();
       this.changed.emit(fresh);
     } catch (err) {
       this.error.set((err as { error?: { message?: string } }).error?.message ?? 'Could not apply the change');

@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, map, Observable, of, Subscription, switchMap } from 'rxjs';
 import { ApiService } from '../core/api.service';
+import { MediaEvents } from '../core/media-events';
 import { AnilistResult, OperationDetail, Plan } from '../core/models';
 import { watchOperation } from '../core/operation-watch';
 import { BulkForm, buildChanges, emptyBulkForm, splitList } from './bulk-edit.model';
@@ -258,6 +259,7 @@ export function errorMessage(err: unknown): string {
 })
 export class BulkEdit implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly events = inject(MediaEvents);
   readonly ids = input.required<string[]>();
   /** Offset used to prefill "Set date" (e.g. the first item's). */
   readonly offset = input<string | null>(null);
@@ -419,6 +421,7 @@ export class BulkEdit implements OnInit {
 
   @HostListener('document:keydown.escape')
   close(): void {
+    if (this.operation()) this.events.markEdited();
     this.closed.emit(!!this.operation());
   }
 }

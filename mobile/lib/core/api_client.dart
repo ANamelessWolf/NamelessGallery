@@ -203,7 +203,8 @@ class ApiClient {
     }) {
       _suggestions.remove(key);
     }
-    if (change.addedPeople.isNotEmpty || change.addedCharacters.isNotEmpty || change.addedTags.isNotEmpty) _names = null;
+    // Counts change when names are removed too, not only added.
+    _names = null;
     suggestionsVersion.value++;
     mediaChanges.value = change;
   }
