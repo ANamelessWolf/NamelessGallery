@@ -555,7 +555,7 @@ class _VideoPageState extends State<_VideoPage> {
             ),
           ),
         ),
-        _VideoControls(controller: c),
+        Positioned(left: 0, right: 0, bottom: 0, child: _VideoControls(controller: c)),
       ],
     );
   }
@@ -605,7 +605,10 @@ class _VideoControlsState extends State<_VideoControls> {
           final position = _dragging ?? v.position.inMilliseconds / 1000;
           final max = total > 0 ? total : 1.0;
           const text = TextStyle(color: Colors.white, fontFeatures: [FontFeature.tabularFigures()]);
-          return Row(
+          // A fixed height: a Slider takes all the height it is given.
+          return SizedBox(
+            height: 48,
+            child: Row(
             children: [
               IconButton(
                 color: Colors.white,
@@ -644,6 +647,7 @@ class _VideoControlsState extends State<_VideoControls> {
               ),
               Text(formatDuration(total), style: text),
             ],
+          ),
           );
         },
       ),
