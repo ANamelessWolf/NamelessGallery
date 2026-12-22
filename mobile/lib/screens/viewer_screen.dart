@@ -205,7 +205,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
             itemBuilder: (context, i) {
               final item = _items[i];
               return item.isVideo
-                  ? _VideoPage(media: item, active: i == _index)
+                  ? _VideoPage(media: item, active: i == _index, chrome: _chrome)
                   : _PhotoPage(
                       key: ValueKey(item.id),
                       media: item,
@@ -471,10 +471,14 @@ class _PhotoPageState extends State<_PhotoPage> with SingleTickerProviderStateMi
   }
 }
 
+/// A video with its control bar. A tap anywhere on the video shows or hides
+/// the top bar and the control bar ([chrome], toggled by the viewer), so the
+/// video can be watched clean; play / pause is the bar's button.
 class _VideoPage extends StatefulWidget {
-  const _VideoPage({required this.media, required this.active});
+  const _VideoPage({required this.media, required this.active, required this.chrome});
   final MediaItem media;
   final bool active;
+  final bool chrome;
 
   @override
   State<_VideoPage> createState() => _VideoPageState();
@@ -547,15 +551,22 @@ class _VideoPageState extends State<_VideoPage> {
       alignment: Alignment.bottomCenter,
       children: [
         Center(
-          child: AspectRatio(
-            aspectRatio: c.value.aspectRatio,
-            child: GestureDetector(
-              onTap: () => setState(() => c.value.isPlaying ? c.pause() : c.play()),
-              child: VideoPlayer(c),
+          child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: IgnorePointer(
+            ignoring: !widget.chrome,
+            child: AnimatedOpacity(
+              opacity: widget.chrome ? 1 : 0,
+              duration: const Duration(milliseconds: 200),
+              // Taps between the controls stay on the bar instead of hiding it.
+              child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () {}, child: _VideoControls(controller: c)),
             ),
           ),
         ),
-        Positioned(left: 0, right: 0, bottom: 0, child: _VideoControls(controller: c)),
       ],
     );
   }

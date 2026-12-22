@@ -94,4 +94,21 @@ void main() {
     expect(r.bottom, lessThanOrEqualTo(915 - 24));
     expect(r.bottom, greaterThan(915 - 100));
   });
+
+  testWidgets('a tap on the video hides the bars and another tap shows them', (tester) async {
+    await sliderOn(tester, const Size(1280, 800), bottomBar: 48);
+    double opacity() => tester.widget<AnimatedOpacity>(find.ancestor(of: find.byType(Slider), matching: find.byType(AnimatedOpacity))).opacity;
+    expect(find.byType(AppBar), findsOneWidget);
+    expect(opacity(), 1);
+
+    await tester.tapAt(const Offset(640, 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(AppBar), findsNothing);
+    expect(opacity(), 0);
+
+    await tester.tapAt(const Offset(640, 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(AppBar), findsOneWidget);
+    expect(opacity(), 1);
+  });
 }
