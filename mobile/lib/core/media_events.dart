@@ -34,6 +34,16 @@ class MediaChange {
 /// Last edit; listeners get every one (each change is a new object).
 final mediaChanges = ValueNotifier<MediaChange?>(null);
 
+/// Ids of the files deleted last; every open list drops them (see
+/// [PagedController]). Each deletion is a new set, so listeners get every one.
+final mediaDeleted = ValueNotifier<Set<String>>(const {});
+
+/// Tells every open list that these files were deleted.
+void announceDeleted(Iterable<String> ids) {
+  final set = ids.toSet();
+  if (set.isNotEmpty) mediaDeleted.value = set;
+}
+
 /// For screens that show a [PagedController] list of files: drops a file
 /// when [shouldRemove] says the edit took it out of the list. While another
 /// screen (the viewer, which shares the list) is on top, the removal waits

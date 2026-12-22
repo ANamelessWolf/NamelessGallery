@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
+import '../core/media_events.dart';
 import '../core/models.dart';
 import '../core/organize.dart';
 import '../core/paged_controller.dart';
@@ -156,6 +157,7 @@ mixin GroupSelection<T extends StatefulWidget> on State<T> {
     final failed = op.failedIds;
     final ids = {for (final m in picked) m.id}.difference(failed);
     setState(() => selectableItems.removeWhere((m) => ids.contains(m.id)));
+    announceDeleted(ids);
     api.groupEdited();
     _keepFailed(op);
   }

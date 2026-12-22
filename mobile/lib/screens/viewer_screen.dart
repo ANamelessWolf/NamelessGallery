@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 import '../core/api_client.dart';
 import '../core/edge_color.dart';
 import '../core/format.dart';
+import '../core/media_events.dart';
 import '../core/models.dart';
 import '../core/organize.dart';
 import '../core/quick_classify.dart';
@@ -139,6 +140,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
       _zoomed = false;
       if (_index >= _items.length) _index = _items.length - 1;
     });
+    // The lists behind the viewer (feed, albums, search) drop it too.
+    announceDeleted([m.id]);
     if (_items.isEmpty) {
       context.pop();
       return;

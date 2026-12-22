@@ -1,12 +1,30 @@
 import 'package:flutter/foundation.dart';
 
+import 'media_events.dart';
 import 'models.dart';
 
 typedef PageFetcher<T> = Future<PageResult<T>> Function(String? cursor);
 
-/// Cursor-based infinite list.
+/// Cursor-based infinite list. A list of files drops the ones deleted
+/// anywhere in the app ([announceDeleted]) without a refresh.
 class PagedController<T> extends ChangeNotifier {
-  PagedController(this._fetch);
+  PagedController(this._fetch) {
+    mediaDeleted.addListener(_dropDeleted);
+  }
+
+  void _dropDeleted() {
+    final ids = mediaDeleted.value;
+    if (ids.isEmpty) return;
+    items.removeWhere((e) => e is MediaItem && ids.contains(e.id));
+    // Always: the viewer shares this list and may have removed the file already.
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    mediaDeleted.removeListener(_dropDeleted);
+    super.dispose();
+  }
 
   PageFetcher<T> _fetch;
   final List<T> items = [];
