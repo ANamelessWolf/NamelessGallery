@@ -68,6 +68,9 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
     if (!_filters.isEmpty) _list.reset();
   }
 
+  /// Files were edited: tags, people and characters (and their counts) are read again.
+  void _namesChanged() => setState(() => _tags = _loadNames());
+
   Future<PageResult<MediaItem>> _fetch(String? cursor) => _api.media(_filters, cursor: cursor);
 
   @override
@@ -75,6 +78,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
     super.initState();
     if (!_filters.isEmpty) _list.loadMore();
     _api.visibilityVersion.addListener(_visibilityChanged);
+    _api.suggestionsVersion.addListener(_namesChanged);
   }
 
   @override
@@ -90,6 +94,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
   @override
   void dispose() {
     _api.visibilityVersion.removeListener(_visibilityChanged);
+    _api.suggestionsVersion.removeListener(_namesChanged);
     _text.dispose();
     _textFocus.dispose();
     _list.dispose();
