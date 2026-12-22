@@ -6,10 +6,19 @@ import type { Media } from '../database/schemas/media.schema.js';
 /** Sentinel for "files that sit directly in the category". */
 export const NO_SUBCATEGORY = '__none__';
 
-const csvList = z
-  .string()
-  .optional()
-  .transform((v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []));
+/**
+ * A list of names in one query value: separated by commas, or by ";" when a
+ * name has a comma in it ("Alanis Montes, Sama;"). Names never contain ";".
+ */
+export function splitNames(value: string | undefined): string[] {
+  if (!value) return [];
+  return value
+    .split(value.includes(';') ? ';' : ',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+const csvList = z.string().optional().transform(splitNames);
 
 const bboxSchema = z
   .string()

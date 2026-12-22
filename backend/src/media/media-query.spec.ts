@@ -1,4 +1,4 @@
-import { buildMediaFilter, mediaQuerySchema, NO_SUBCATEGORY, unknownFilter, untaggedFilter } from './media-query.js';
+import { buildMediaFilter, mediaQuerySchema, NO_SUBCATEGORY, splitNames, unknownFilter, untaggedFilter } from './media-query.js';
 import { parseRange } from './file-streaming.js';
 
 const parse = (q: Record<string, string>) => mediaQuerySchema.parse(q);
@@ -68,6 +68,20 @@ describe('buildMediaFilter', () => {
 
   it('rejects an invalid bbox', () => {
     expect(() => parse({ bbox: '1,2,3' })).toThrow();
+  });
+});
+
+describe('splitNames', () => {
+  it('splits on commas, or on ";" when a name has a comma', () => {
+    expect(splitNames('Ana, Luis')).toEqual(['Ana', 'Luis']);
+    expect(splitNames('Miguel Angel Alanis Montes, Sama;')).toEqual(['Miguel Angel Alanis Montes, Sama']);
+    expect(splitNames('Ana;Montes, Sama')).toEqual(['Ana', 'Montes, Sama']);
+    expect(splitNames(undefined)).toEqual([]);
+  });
+
+  it('parses the person filter with the same rule', () => {
+    const q = mediaQuerySchema.parse({ person: 'Miguel Angel Alanis Montes, Sama;' });
+    expect(q.person).toEqual(['Miguel Angel Alanis Montes, Sama']);
   });
 });
 

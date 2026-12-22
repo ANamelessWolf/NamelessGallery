@@ -24,4 +24,10 @@ void main() {
     expect(searchSuggestions(names, ' ', const MediaFilters()), isEmpty);
     expect(searchSuggestions(names, 'unused', const MediaFilters()), isEmpty);
   });
+
+  test('name lists use ";" when a name has a comma', () {
+    expect(joinNames(['Ana', 'Luis']), 'Ana,Luis');
+    expect(joinNames(['Miguel Angel Alanis Montes, Sama']), 'Miguel Angel Alanis Montes, Sama;');
+    expect(const MediaFilters(people: ['Ana', 'Montes, Sama']).toQuery()['person'], 'Ana;Montes, Sama;');
+  });
 }

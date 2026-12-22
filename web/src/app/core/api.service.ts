@@ -28,13 +28,15 @@ import {
   AnilistResult,
   CharacterInfo,
 } from './models';
+import { joinNames } from './names';
 
+/** Query parameters; lists use the server's name-list rule (core/names.ts). */
 export function toParams(values: Record<string, unknown>): HttpParams {
   let params = new HttpParams();
   for (const [key, value] of Object.entries(values)) {
     if (value == null || value === '') continue;
     if (Array.isArray(value)) {
-      if (value.length) params = params.set(key, value.join(','));
+      if (value.length) params = params.set(key, joinNames(value.map(String)));
     } else {
       params = params.set(key, String(value));
     }

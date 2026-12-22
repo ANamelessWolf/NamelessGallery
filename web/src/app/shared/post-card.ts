@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { firstValueFrom, lastValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { Media } from '../core/models';
+import { joinNames } from '../core/names';
 import { watchOperation } from '../core/operation-watch';
 import { TakenAtPipe } from './format';
 import { FolderSuggestions, QuickAction, isActive, quickActions, quickChanges } from './quick-classify';
@@ -88,13 +89,13 @@ import { Thumb } from './thumb';
         }
         <div class="chips">
           @for (t of m.tags; track t) {
-            <a class="chip" [routerLink]="['/search']" [queryParams]="{ tags: t }">#{{ t }}</a>
+            <a class="chip" [routerLink]="['/search']" [queryParams]="{ tags: names([t]) }">#{{ t }}</a>
           }
           @for (p of m.people; track p) {
-            <a class="chip person" [routerLink]="['/search']" [queryParams]="{ person: p }">{{ p }}</a>
+            <a class="chip person" [routerLink]="['/search']" [queryParams]="{ person: names([p]) }">{{ p }}</a>
           }
           @for (c of m.characters ?? []; track c) {
-            <a class="chip character" [routerLink]="['/search']" [queryParams]="{ character: c }">🎭 {{ c }}</a>
+            <a class="chip character" [routerLink]="['/search']" [queryParams]="{ character: names([c]) }">🎭 {{ c }}</a>
           }
         </div>
       </footer>
@@ -119,6 +120,8 @@ import { Thumb } from './thumb';
   `,
 })
 export class PostCard {
+  /** A name as a search URL value (names with a comma need it). */
+  readonly names = joinNames;
   private readonly api = inject(ApiService);
   readonly media = input.required<Media>();
   readonly open = output<void>();

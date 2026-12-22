@@ -4,7 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { Media, MediaFilters, MediaType, NO_SUBCATEGORY } from '../core/models';
+import { joinNames, splitNames, splitTyped } from '../core/names';
 import { PagedList } from '../core/paged-list';
+
+type NameField = 'tags' | 'person' | 'character';
 import { ViewerService } from '../core/viewer.service';
 import { InfiniteScroll } from '../shared/infinite-scroll';
 import { MediaGrid } from '../shared/media-grid';
@@ -52,9 +55,9 @@ export class Search {
     q: this.q() || undefined,
     category: this.category() || undefined,
     sub: this.sub() || undefined,
-    tags: (this.tags() ?? '').split(',').filter(Boolean),
-    person: (this.person() ?? '').split(',').filter(Boolean),
-    character: (this.character() ?? '').split(',').filter(Boolean),
+    tags: splitNames(this.tags()),
+    person: splitNames(this.person()),
+    character: splitNames(this.character()),
     from: this.from() || undefined,
     to: this.to() || undefined,
     type: (this.type() as MediaType) || undefined,
@@ -91,15 +94,15 @@ export class Search {
   }
 
   apply(): void {
-    const clean = (v: string) => v.split(',').map((s) => s.trim()).filter(Boolean).join(',') || null;
+    const clean = (field: NameField) => joinNames(this.typed(field)) || null;
     void this.router.navigate([], {
       queryParams: {
         q: this.form['q'] || null,
         category: this.form['category'] || null,
         sub: this.form['category'] ? this.form['sub'] || null : null,
-        tags: clean(this.form['tags'] ?? ''),
-        person: clean(this.form['person'] ?? ''),
-        character: clean(this.form['character'] ?? ''),
+        tags: clean('tags'),
+        person: clean('person'),
+        character: clean('character'),
         from: this.form['from'] || null,
         to: this.form['to'] || null,
         type: this.form['type'] || null,
@@ -112,8 +115,15 @@ export class Search {
     void this.router.navigate([], { queryParams: {} });
   }
 
-  addTag(field: 'tags' | 'person' | 'character', value: string): void {
-    const current = (this.form[field] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  /** The names typed in a field; known names with a comma stay whole. */
+  private typed(field: NameField): string[] {
+    const all = this.allTags();
+    const known = { tags: all.topics, person: all.people, character: all.characters }[field].map((n) => n.name);
+    return splitTyped(this.form[field] ?? '', known);
+  }
+
+  addTag(field: NameField, value: string): void {
+    const current = this.typed(field);
     if (!current.includes(value)) current.push(value);
     this.form[field] = current.join(', ');
     this.apply();

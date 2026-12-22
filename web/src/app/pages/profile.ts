@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { catchError, of, switchMap } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { Media, NO_SUBCATEGORY } from '../core/models';
+import { joinNames, splitNames } from '../core/names';
 import { PagedList } from '../core/paged-list';
 import { ViewerService } from '../core/viewer.service';
 import { InfiniteScroll } from '../shared/infinite-scroll';
@@ -154,7 +155,7 @@ export class Profile {
     if (feed) this.selection.clear();
   }
   readonly notFound = signal(false);
-  readonly activeTags = computed(() => (this.tags() ?? '').split(',').filter(Boolean));
+  readonly activeTags = computed(() => splitNames(this.tags()));
   readonly activePerson = computed(() => this.person() ?? null);
   readonly activeCharacter = computed(() => this.character() ?? null);
 
@@ -219,7 +220,7 @@ export class Profile {
     const set = new Set(this.activeTags());
     if (set.has(tag)) set.delete(tag);
     else set.add(tag);
-    void this.router.navigate([], { queryParams: { tags: [...set].join(',') || null, untagged: null }, queryParamsHandling: 'merge' });
+    void this.router.navigate([], { queryParams: { tags: joinNames([...set]) || null, untagged: null }, queryParamsHandling: 'merge' });
   }
 
   togglePerson(person: string): void {

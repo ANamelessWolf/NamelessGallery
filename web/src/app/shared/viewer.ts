@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { Media, MediaVersion, NO_SUBCATEGORY } from '../core/models';
 import { MediaEvents } from '../core/media-events';
+import { joinNames } from '../core/names';
 import { ViewerService } from '../core/viewer.service';
 import { deleteMedia } from './delete-media';
 import { BulkEdit } from './bulk-edit';
@@ -19,6 +20,8 @@ import { Thumb } from './thumb';
   styleUrl: './viewer.scss',
 })
 export class Viewer {
+  /** A name as a search URL value (names with a comma need it). */
+  readonly names = joinNames;
   private readonly viewer = inject(ViewerService);
   private readonly api = inject(ApiService);
   private readonly events = inject(MediaEvents);

@@ -285,6 +285,12 @@ class MapCluster {
 }
 
 /// Filters for GET /api/media. Null / empty values are omitted.
+/// A list of names in one query value, as the server reads it: separated by
+/// commas, or by ";" (with one at the end) when a name has a comma in it,
+/// e.g. "Alanis Montes, Sama;". Names never contain ";".
+String joinNames(List<String> names) =>
+    names.any((n) => n.contains(',')) ? '${names.join(';')};' : names.join(',');
+
 class MediaFilters {
   const MediaFilters({
     this.category,
@@ -358,10 +364,10 @@ class MediaFilters {
   Map<String, dynamic> toQuery() => {
     if (category != null) 'category': category,
     if (sub != null) 'sub': sub,
-    if (tags.isNotEmpty) 'tags': tags.join(','),
+    if (tags.isNotEmpty) 'tags': joinNames(tags),
     if (tags.length > 1 && anyTag) 'tagMatch': 'any',
-    if (people.isNotEmpty) 'person': people.join(','),
-    if (characters.isNotEmpty) 'character': characters.join(','),
+    if (people.isNotEmpty) 'person': joinNames(people),
+    if (characters.isNotEmpty) 'character': joinNames(characters),
     if (q != null && q!.isNotEmpty) 'q': q,
     if (from != null) 'from': _date(from!),
     if (to != null) 'to': _date(to!),

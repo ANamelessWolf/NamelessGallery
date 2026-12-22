@@ -90,21 +90,21 @@
         @if (m.tags.length) {
           <div class="chips">
             @for (t of m.tags; track t; let first = $first) {
-              <a class="chip" [class.primary]="first && m.primaryTag" [attr.title]="first && m.primaryTag ? 'Collection' : null" [routerLink]="['/search']" [queryParams]="{ tags: t }" (click)="close()">#{{ t }}</a>
+              <a class="chip" [class.primary]="first && m.primaryTag" [attr.title]="first && m.primaryTag ? 'Collection' : null" [routerLink]="['/search']" [queryParams]="{ tags: names([t]) }" (click)="close()">#{{ t }}</a>
             }
           </div>
         }
         @if (m.people.length) {
           <div class="chips">
             @for (p of m.people; track p) {
-              <a class="chip person" [routerLink]="['/search']" [queryParams]="{ person: p }" (click)="close()">👤 {{ p }}</a>
+              <a class="chip person" [routerLink]="['/search']" [queryParams]="{ person: names([p]) }" (click)="close()">👤 {{ p }}</a>
             }
           </div>
         }
         @if (m.characters?.length) {
           <div class="chips">
             @for (c of m.characters; track c) {
-              <a class="chip character" [routerLink]="['/search']" [queryParams]="{ character: c }" (click)="close()">🎭 {{ c }}</a>
+              <a class="chip character" [routerLink]="['/search']" [queryParams]="{ character: names([c]) }" (click)="close()">🎭 {{ c }}</a>
             }
           </div>
         }
