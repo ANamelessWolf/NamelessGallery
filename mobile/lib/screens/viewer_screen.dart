@@ -555,11 +555,98 @@ class _VideoPageState extends State<_VideoPage> {
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-          child: VideoProgressIndicator(c, allowScrubbing: true, padding: const EdgeInsets.symmetric(vertical: 12)),
-        ),
+        _VideoControls(controller: c),
       ],
+    );
+  }
+}
+
+/// Play / pause, position and a timeline slider over the bottom of a video.
+/// Kept clear of the system bars and gesture areas (the home swipe at the
+/// bottom, the back swipe and the navigation bar at the sides in landscape),
+/// and tall enough to drag without swiping to the next file.
+class _VideoControls extends StatefulWidget {
+  const _VideoControls({required this.controller});
+  final VideoPlayerController controller;
+
+  @override
+  State<_VideoControls> createState() => _VideoControlsState();
+}
+
+class _VideoControlsState extends State<_VideoControls> {
+  /// Position while the thumb is dragged (seconds); null otherwise.
+  double? _dragging;
+  bool _wasPlaying = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    final mq = MediaQuery.of(context);
+    final pad = mq.viewPadding;
+    final gestures = mq.systemGestureInsets;
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+          colors: [Colors.black54, Colors.transparent],
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        math.max(pad.left, gestures.left) + 8,
+        16,
+        math.max(pad.right, gestures.right) + 8,
+        math.max(pad.bottom, gestures.bottom) + 8,
+      ),
+      child: ValueListenableBuilder<VideoPlayerValue>(
+        valueListenable: c,
+        builder: (context, v, _) {
+          final total = v.duration.inMilliseconds / 1000;
+          final position = _dragging ?? v.position.inMilliseconds / 1000;
+          final max = total > 0 ? total : 1.0;
+          const text = TextStyle(color: Colors.white, fontFeatures: [FontFeature.tabularFigures()]);
+          return Row(
+            children: [
+              IconButton(
+                color: Colors.white,
+                tooltip: v.isPlaying ? 'Pause' : 'Play',
+                icon: Icon(v.isPlaying ? Icons.pause : Icons.play_arrow),
+                onPressed: () => v.isPlaying ? c.pause() : c.play(),
+              ),
+              Text(formatDuration(position), style: text),
+              Expanded(
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 3,
+                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+                    activeTrackColor: Colors.white,
+                    inactiveTrackColor: Colors.white38,
+                    thumbColor: Colors.white,
+                    overlayColor: Colors.white24,
+                  ),
+                  child: Slider(
+                    value: position.clamp(0, max).toDouble(),
+                    max: max,
+                    onChangeStart: (value) {
+                      _wasPlaying = v.isPlaying;
+                      c.pause();
+                      setState(() => _dragging = value);
+                    },
+                    onChanged: (value) => setState(() => _dragging = value),
+                    onChangeEnd: (value) async {
+                      await c.seekTo(Duration(milliseconds: (value * 1000).round()));
+                      if (_wasPlaying) await c.play();
+                      if (mounted) setState(() => _dragging = null);
+                    },
+                  ),
+                ),
+              ),
+              Text(formatDuration(total), style: text),
+            ],
+          );
+        },
+      ),
     );
   }
 }
