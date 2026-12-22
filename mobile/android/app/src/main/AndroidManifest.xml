@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- People catalog: contacts on the phone (synced with Google) -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Edits of several files: keep waiting in the background, notify when done -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:label="NamelessGallery"
@@ -31,6 +35,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Foreground service while an operation runs (flutter_local_notifications) -->
+        <service
+            android:name="com.dexterous.flutterlocalnotifications.ForegroundService"
+            android:exported="false"
+            android:stopWithTask="true"
+            android:foregroundServiceType="dataSync" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

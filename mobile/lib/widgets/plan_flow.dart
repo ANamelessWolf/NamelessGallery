@@ -1,13 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
+import '../core/operation_notifier.dart';
 import '../core/organize.dart';
 
 /// Preview -> apply -> wait, the flow every write follows (see docs/operations.md).
 ///
 /// `request(true)` asks for the preview plan; when the user confirms,
 /// `request(false)` queues the operation, which is polled until it ends.
+/// The screen stays blocked meanwhile, but the person can switch apps: a
+/// foreground service keeps the app waiting and a notification says when it ends.
 /// Returns the finished operation, or null when cancelled or nothing ran.
 Future<OperationState?> previewAndApply(
   BuildContext context, {
@@ -21,7 +25,7 @@ Future<OperationState?> previewAndApply(
   final messenger = ScaffoldMessenger.of(context);
   final PlanResult preview;
   try {
-    preview = await _withProgress(context, 'Preparing preview…', () => request(true));
+    preview = await _withProgress(context, ValueNotifier('Preparing preview…'), () => request(true));
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text('$e')));
     return null;
@@ -40,13 +44,34 @@ Future<OperationState?> previewAndApply(
   );
   if (confirmed != true || !context.mounted) return null;
 
+  final files = preview.plan.items.where((i) => i.skipped == null).length;
+  final label = ValueNotifier('Applying changes to ${files == 1 ? '1 file' : '$files files'}…');
+  await OperationNotifier.begin(files);
+  if (!context.mounted) {
+    await OperationNotifier.end(error: 'Cancelled');
+    return null;
+  }
+  OperationState? finished;
+  String? failure;
   try {
-    final op = await _withProgress(context, 'Applying…', () async {
-      final result = await request(false);
-      final id = result.operationId;
-      if (id == null) throw ApiException('Nothing to do');
-      return api.waitForOperation(id);
-    });
+    final OperationState op = await _withProgress(
+      context,
+      label,
+      () async {
+        final result = await request(false);
+        final id = result.operationId;
+        if (id == null) throw ApiException('Nothing to do');
+        return api.waitForOperation(
+          id,
+          onUpdate: (o) {
+            if (o.steps > 0) label.value = 'Applying changes: ${o.done} of ${o.steps} files…';
+            OperationNotifier.progress(o);
+          },
+        );
+      },
+      hint: 'You can switch to another app. You will get a notification when it ends.',
+    );
+    finished = op;
     if (!op.ok && context.mounted) {
       if (op.failures.isEmpty) {
         messenger.showSnackBar(
@@ -58,8 +83,12 @@ Future<OperationState?> previewAndApply(
     }
     return op;
   } catch (e) {
+    failure = '$e';
     messenger.showSnackBar(SnackBar(content: Text('$e')));
     return null;
+  } finally {
+    await OperationNotifier.end(op: finished, error: failure);
+    label.dispose();
   }
 }
 
@@ -108,7 +137,12 @@ Future<void> showFailures(BuildContext context, OperationState op) {
   );
 }
 
-Future<T> _withProgress<T>(BuildContext context, String label, Future<T> Function() task) async {
+Future<T> _withProgress<T>(
+  BuildContext context,
+  ValueListenable<String> label,
+  Future<T> Function() task, {
+  String? hint,
+}) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   showDialog<void>(
     context: context,
@@ -116,11 +150,24 @@ Future<T> _withProgress<T>(BuildContext context, String label, Future<T> Functio
     builder: (_) => PopScope(
       canPop: false,
       child: AlertDialog(
-        content: Row(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const CircularProgressIndicator(),
-            const SizedBox(width: 20),
-            Expanded(child: Text(label)),
+            Row(
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: ValueListenableBuilder(valueListenable: label, builder: (_, text, _) => Text(text)),
+                ),
+              ],
+            ),
+            if (hint != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Text(hint, style: Theme.of(context).textTheme.bodySmall),
+              ),
           ],
         ),
       ),

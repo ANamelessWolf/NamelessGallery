@@ -352,11 +352,27 @@ class ApiClient {
   Future<OperationState> operation(String id) =>
       _call(() => _dio.get('/operations/$id'), (d) => OperationState.fromJson(d as Map<String, dynamic>));
 
-  /// Polls an operation until it finishes.
-  Future<OperationState> waitForOperation(String id, {Duration every = const Duration(seconds: 1)}) async {
+  /// Polls an operation until it finishes. The server keeps working when the
+  /// connection drops (the app in the background, switching networks), so
+  /// network and server errors are retried for up to [patience].
+  Future<OperationState> waitForOperation(
+    String id, {
+    Duration every = const Duration(seconds: 1),
+    Duration patience = const Duration(minutes: 15),
+    void Function(OperationState op)? onUpdate,
+  }) async {
+    DateTime? failingSince;
     while (true) {
-      final op = await operation(id);
-      if (!op.active) return op;
+      try {
+        final op = await operation(id);
+        failingSince = null;
+        onUpdate?.call(op);
+        if (!op.active) return op;
+      } on ApiException catch (e) {
+        final transient = e.statusCode == null || e.statusCode! >= 500;
+        failingSince ??= DateTime.now();
+        if (!transient || DateTime.now().difference(failingSince) > patience) rethrow;
+      }
       await Future<void>.delayed(every);
     }
   }

@@ -158,7 +158,14 @@ class PlanResult {
 typedef StepFailure = ({String mediaId, String name, String error});
 
 class OperationState {
-  OperationState({required this.status, required this.error, required this.created, this.failures = const [], this.steps = 0});
+  OperationState({
+    required this.status,
+    required this.error,
+    required this.created,
+    this.failures = const [],
+    this.steps = 0,
+    this.done = 0,
+  });
   factory OperationState.fromJson(Map<String, dynamic> j) {
     final steps = (j['steps'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
     final errors = steps.map((s) => s['error']).whereType<String>();
@@ -168,6 +175,7 @@ class OperationState {
       error: (j['error'] as String?) ?? (errors.isEmpty ? null : errors.first),
       created: created.isEmpty ? null : created.first['path'] as String?,
       steps: steps.length,
+      done: steps.where((s) => s['status'] == 'done').length,
       failures: [
         for (final s in steps)
           if (s['status'] == 'failed')
@@ -187,6 +195,9 @@ class OperationState {
 
   /// Files in the operation.
   final int steps;
+
+  /// Files already changed.
+  final int done;
 
   /// Ids of the files that failed.
   Set<String> get failedIds => {for (final f in failures) f.mediaId};
