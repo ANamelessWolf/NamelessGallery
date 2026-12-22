@@ -9,9 +9,11 @@ import '../core/paged_controller.dart';
 import '../widgets/group_selection.dart';
 import '../widgets/media_grid.dart';
 import '../widgets/post_card.dart';
+import '../widgets/who_filter_picker.dart';
 import 'viewer_screen.dart';
 
-/// Combinable search: text, category, tags, people, characters, dates, type.
+/// Combinable search: text (with suggestions), category, tags, people,
+/// characters, dates, type.
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
     super.key,
@@ -39,6 +41,10 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
 
   late final ApiClient _api = context.read<ApiClient>();
   final _text = TextEditingController();
+  final _textFocus = FocusNode();
+
+  /// Names for suggestions and the people picker, once loaded.
+  TagLists? _names;
   late MediaFilters _filters = MediaFilters(
     tags: widget.initialTags,
     people: widget.initialPeople,
@@ -46,13 +52,18 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
   );
   late final PagedController<MediaItem> _list = PagedController(_fetch)..addListener(() => setState(() {}));
   late Future<List<CategorySummary>> _categories = _api.categories();
-  late Future<TagLists> _tags = _api.tags();
+  late Future<TagLists> _tags = _loadNames();
+
+  Future<TagLists> _loadNames() => _api.tags().then((t) {
+    if (mounted) setState(() => _names = t);
+    return t;
+  });
 
   /// #NSFW / #Private visibility changed in Settings: names and results are read again.
   void _visibilityChanged() {
     setState(() {
       _categories = _api.categories();
-      _tags = _api.tags();
+      _tags = _loadNames();
     });
     if (!_filters.isEmpty) _list.reset();
   }
@@ -80,6 +91,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
   void dispose() {
     _api.visibilityVersion.removeListener(_visibilityChanged);
     _text.dispose();
+    _textFocus.dispose();
     _list.dispose();
     super.dispose();
   }
@@ -134,6 +146,109 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
     if (range != null) _set(_rebuild(range: range));
   }
 
+  /// Adds a person or character filter, picked like in the Edit screen.
+  Future<void> _addWho() async {
+    final names = _names ?? await _tags;
+    if (!mounted) return;
+    final f = _filters;
+    final pick = await pickWho(
+      context,
+      names,
+      exclude: {...f.people, ...f.characters}.map((n) => n.toLowerCase()).toSet(),
+    );
+    if (pick == null || !mounted) return;
+    _set(
+      pick.character
+          ? _rebuild(characters: [..._filters.characters, pick.name])
+          : _rebuild(people: [..._filters.people, pick.name]),
+    );
+  }
+
+  /// A suggestion from the search bar becomes a filter pill; the text is cleared.
+  void _addSuggestion(SearchSuggestion s) {
+    final f = _filters;
+    _text.clear();
+    _textFocus.unfocus();
+    _set(switch (s.kind) {
+      SuggestionKind.tag => _rebuild(tags: [...f.tags, s.name]),
+      SuggestionKind.person => _rebuild(people: [...f.people, s.name]),
+      SuggestionKind.character => _rebuild(characters: [...f.characters, s.name]),
+    });
+  }
+
+  Widget _searchField() => RawAutocomplete<SearchSuggestion>(
+    textEditingController: _text,
+    focusNode: _textFocus,
+    displayStringForOption: (s) => s.name,
+    optionsBuilder: (value) {
+      final names = _names;
+      return names == null ? const [] : searchSuggestions(names, value.text, _filters);
+    },
+    onSelected: _addSuggestion,
+    fieldViewBuilder: (context, controller, focus, onSubmit) => TextField(
+      controller: controller,
+      focusNode: focus,
+      textInputAction: TextInputAction.search,
+      decoration: const InputDecoration(hintText: 'Search name, place, tag…', border: InputBorder.none),
+      onSubmitted: (v) => _set(_rebuild(q: v.trim())),
+    ),
+    optionsViewBuilder: (context, onSelected, options) => Align(
+      alignment: Alignment.topLeft,
+      child: Material(
+        elevation: 4,
+        borderRadius: BorderRadius.circular(8),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: 320, maxWidth: MediaQuery.sizeOf(context).width - 72),
+          child: ListView(
+            padding: EdgeInsets.zero,
+            shrinkWrap: true,
+            children: [
+              for (final s in options)
+                ListTile(
+                  dense: true,
+                  leading: Icon(switch (s.kind) {
+                    SuggestionKind.tag => Icons.tag,
+                    SuggestionKind.person => Icons.person_outline,
+                    SuggestionKind.character => Icons.theater_comedy_outlined,
+                  }, size: 18),
+                  title: Text(s.name),
+                  trailing: Text('${s.count}'),
+                  onTap: () => onSelected(s),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// Selected people, characters and tags as removable pills.
+  List<Widget> _pills(MediaFilters f) => [
+    for (final p in f.people)
+      InputChip(
+        avatar: const Icon(Icons.person_outline, size: 16),
+        label: Text(p),
+        selected: true,
+        showCheckmark: false,
+        onDeleted: () => _set(_rebuild(people: f.people.toList()..remove(p))),
+      ),
+    for (final c in f.characters)
+      InputChip(
+        avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
+        label: Text(c),
+        selected: true,
+        showCheckmark: false,
+        onDeleted: () => _set(_rebuild(characters: f.characters.toList()..remove(c))),
+      ),
+    for (final t in f.tags)
+      InputChip(
+        label: Text('#$t'),
+        selected: true,
+        showCheckmark: false,
+        onDeleted: () => _set(_rebuild(tags: f.tags.toList()..remove(t))),
+      ),
+  ];
+
   void _open(int i) => context.push('/viewer', extra: ViewerArgs(_list.items, i, loadMore: _list.loadMore));
 
   @override
@@ -153,12 +268,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
         appBar: selecting && grid
             ? selectionAppBar()
             : AppBar(
-                title: TextField(
-                  controller: _text,
-                  textInputAction: TextInputAction.search,
-                  decoration: const InputDecoration(hintText: 'Search name, place, tag…', border: InputBorder.none),
-                  onSubmitted: (v) => _set(_rebuild(q: v.trim())),
-                ),
+                title: _searchField(),
                 actions: [
                   if (grid && _list.items.isNotEmpty) selectButton(),
                   GridLayout.toggle(
@@ -207,6 +317,11 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
                         ),
                       ),
                       ActionChip(
+                        avatar: const Icon(Icons.person_search_outlined, size: 18),
+                        label: const Text('People'),
+                        onPressed: _addWho,
+                      ),
+                      ActionChip(
                         avatar: const Icon(Icons.date_range, size: 18),
                         label: Text(dateText),
                         onPressed: _pickDates,
@@ -240,6 +355,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
                           ),
                         ),
                       ),
+                      ..._pills(f),
                     ],
                   ),
                 ),
@@ -256,42 +372,14 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         children: [
-                          for (final t in data.topics.take(60))
+                          // Topic tags only (people and characters use the People picker),
+                          // most used first; selected ones show as pills above.
+                          for (final t in data.topics.where((t) => t.count > 0 && !f.tags.contains(t.name)).take(60))
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
-                              child: FilterChip(
+                              child: ActionChip(
                                 label: Text('#${t.name}'),
-                                selected: f.tags.contains(t.name),
-                                onSelected: (on) =>
-                                    _set(_rebuild(tags: on ? [...f.tags, t.name] : (f.tags.toList()..remove(t.name)))),
-                              ),
-                            ),
-                          for (final p in data.people)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: FilterChip(
-                                avatar: const Icon(Icons.person_outline, size: 16),
-                                label: Text(p.name),
-                                selected: f.people.contains(p.name),
-                                onSelected: (on) => _set(
-                                  _rebuild(people: on ? [...f.people, p.name] : (f.people.toList()..remove(p.name))),
-                                ),
-                              ),
-                            ),
-                          for (final c in data.characters)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: FilterChip(
-                                avatar: const Icon(Icons.theater_comedy_outlined, size: 16),
-                                label: Text(c.name),
-                                selected: f.characters.contains(c.name),
-                                onSelected: (on) => _set(
-                                  _rebuild(
-                                    characters: on
-                                        ? [...f.characters, c.name]
-                                        : (f.characters.toList()..remove(c.name)),
-                                  ),
-                                ),
+                                onPressed: () => _set(_rebuild(tags: [...f.tags, t.name])),
                               ),
                             ),
                         ],
