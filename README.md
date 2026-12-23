@@ -63,6 +63,8 @@ Maintenance tools for the library. Each one only prints a preview; the `:apply` 
 | `npm run copy-metadata -- "<original>" "<edited>"` | Give a photo edited in another app all the metadata of the original |
 
 Details in [docs/operations.md](docs/operations.md).
+<img width="899" height="1599" alt="imagen" src="https://github.com/user-attachments/assets/98b5d7b0-b793-4208-a9e1-946e92462168" />
+
 
 ## Development
 
