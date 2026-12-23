@@ -174,6 +174,9 @@ class CategorySummary {
     required this.videos,
     required this.cover,
     required this.subcategories,
+    this.latestAt,
+    this.earliestAt,
+    this.places = const [],
   });
   factory CategorySummary.fromJson(Map<String, dynamic> j) => CategorySummary(
     name: j['name'] as String,
@@ -182,6 +185,9 @@ class CategorySummary {
     videos: (j['videos'] as num).toInt(),
     cover: j['cover'] == null ? null : MediaItem.fromJson(j['cover'] as Map<String, dynamic>),
     subcategories: (j['subcategories'] as num).toInt(),
+    latestAt: j['latestAt'] == null ? null : DateTime.parse(j['latestAt'] as String),
+    earliestAt: j['earliestAt'] == null ? null : DateTime.parse(j['earliestAt'] as String),
+    places: (j['places'] as List<dynamic>? ?? const []).cast<String>(),
   );
   final String name;
   final int count;
@@ -189,6 +195,13 @@ class CategorySummary {
   final int videos;
   final MediaItem? cover;
   final int subcategories;
+
+  /// Newest and oldest date taken: the album's date range.
+  final DateTime? latestAt;
+  final DateTime? earliestAt;
+
+  /// Most frequent place names, up to three.
+  final List<String> places;
 }
 
 class SubcategorySummary {
