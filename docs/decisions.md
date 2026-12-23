@@ -13,7 +13,8 @@
 
 ## Taken
 
-- **UI language:** English (the initial brief mentioned Spanish UI, but the later instruction says all UI must be in English).
+- **UI language:** English (the initial brief mentioned Spanish UI, but the later instruction says all UI must be in English). Confirmed again for the phase 5 look, whose mockups were in Spanish.
+- **Look (phase 5):** a dark "archive terminal" style from mockups inspired by an anime organization's interface. Only the feel is used (black, orange, cut corners, warning stripes, HUD labels): the mark is our own and no third-party logo, name or motto appears. Fonts are bundled, never loaded from the internet. Only data the server already has is shown; app lock, cloud backup and archived albums were left out. See [design.md](design.md).
 - **API prefix:** all endpoints live under `/api` so the same port can serve the web app.
 - **Authentication:** device tokens. A device pairs with `PAIRING_SECRET`; the browser gets an HttpOnly cookie (so `<img>`/`<video>` work), the Android app a Bearer token. Tokens are stored hashed in a `devices` collection (an addition to the five collections of the brief).
 - **Place names:** ExifTool's offline geolocation database, resolved at scan time.

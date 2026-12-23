@@ -52,7 +52,7 @@ URLs in DTOs are relative to the server and include a content-hash version, so c
 | PATCH | `/settings` | partial of the above | |
 | GET | `/health` | | Public |
 
-## Organize (phase 3)
+## Organize
 
 Every write is a **preview unless `dryRun=false`** is sent. Previews work with `MEDIA_MODE=ro`; executing needs `rw` (403 otherwise). Details and rules: [operations.md](operations.md).
 

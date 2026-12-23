@@ -44,15 +44,20 @@ Both are SIL Open Font License.
 - Photos keep their colors: no tint or overlay except a gradient where text
   sits on top.
 
-## Phase 5 plan
+## Where the parts live
 
-1. Shared theme: tokens, fonts, panel, chip, section heading, HUD label, mark,
-   navigation (web and Android).
-2. Search: stat tiles (photos, videos, albums, people, places), type chips
-   (all, photos, videos, favorites), the existing filters as dropdown chips.
-3. Albums: cards with cover, count, date range and places; categories row.
-4. Settings: status panel (online, files, last scan) and grouped sections.
-5. Feed, viewer, profile, map and the web Organize page.
+| | Web | Android |
+| --- | --- | --- |
+| Tokens and fonts | `web/src/styles.scss` (CSS variables), fonts from `@fontsource` | `mobile/lib/core/theme.dart` (`Hud`, `buildTheme`), fonts in `mobile/assets/fonts` |
+| Panel, section heading, HUD label, stat tile, status dot, stripes | Global classes `.panel` / `.card`, `.section-title`, `.hud`, `.stat`, `.dot`, `.stripes` | `mobile/lib/widgets/hud.dart` (`HudPanel`, `SectionHeader`, `HudLabel`, `StatTile`, `StatusDot`, `HazardStripes`) |
+| Page header ("Archive /" over the title) | Global `.page-head` | App bar with `HudLabel` + condensed title |
+| Mark | `shared/brand-mark.ts` | `BrandMark` in `hud.dart` |
+| Icons | `shared/icon.ts` (line icons drawn for the app) | Material outlined icons |
 
-Only data the server already has is shown. App lock, cloud backup and
-archived albums are not part of this phase.
+## Status
+
+Done in both apps: theme, mark and navigation; Search (kind chips with counts, filter chips, stat tiles, results count); Albums (cards with cover, count, date range and places; filter, sort, list view); Settings (status panel and grouped sections); the feed and album headers. The web Organize page uses the page header and panel titles.
+
+The viewer, the map and the edit screens use the theme (colors, fonts, chips, buttons) without a layout of their own yet.
+
+Not part of this look: app lock, cloud backup and archived albums from the first mockups.
