@@ -4,9 +4,12 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../core/api_client.dart';
+import '../core/media_events.dart';
 import '../core/models.dart';
 import '../core/paged_controller.dart';
+import '../core/theme.dart';
 import '../widgets/group_selection.dart';
+import '../widgets/hud.dart';
 import '../widgets/media_grid.dart';
 import '../widgets/post_card.dart';
 import '../widgets/who_filter_picker.dart';
@@ -53,6 +56,19 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
   late final PagedController<MediaItem> _list = PagedController(_fetch)..addListener(() => setState(() {}));
   late Future<List<CategorySummary>> _categories = _api.categories();
   late Future<TagLists> _tags = _loadNames();
+  MediaStats? _stats;
+  int _statsRequest = 0;
+
+  /// Counters for the current filters; an older answer never replaces a newer one.
+  Future<void> _loadStats() async {
+    final request = ++_statsRequest;
+    try {
+      final stats = await _api.mediaStats(_filters);
+      if (mounted && request == _statsRequest) setState(() => _stats = stats);
+    } catch (_) {
+      // Counters are optional.
+    }
+  }
 
   Future<TagLists> _loadNames() => _api.tags().then((t) {
     if (mounted) setState(() => _names = t);
@@ -66,10 +82,14 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
       _tags = _loadNames();
     });
     if (!_filters.isEmpty) _list.reset();
+    _loadStats();
   }
 
   /// Files were edited: tags, people and characters (and their counts) are read again.
-  void _namesChanged() => setState(() => _tags = _loadNames());
+  void _namesChanged() {
+    setState(() => _tags = _loadNames());
+    _loadStats();
+  }
 
   Future<PageResult<MediaItem>> _fetch(String? cursor) => _api.media(_filters, cursor: cursor);
 
@@ -77,6 +97,8 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
   void initState() {
     super.initState();
     if (!_filters.isEmpty) _list.loadMore();
+    _loadStats();
+    mediaDeleted.addListener(_loadStats);
     _api.visibilityVersion.addListener(_visibilityChanged);
     _api.suggestionsVersion.addListener(_namesChanged);
   }
@@ -95,6 +117,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
   void dispose() {
     _api.visibilityVersion.removeListener(_visibilityChanged);
     _api.suggestionsVersion.removeListener(_namesChanged);
+    mediaDeleted.removeListener(_loadStats);
     _text.dispose();
     _textFocus.dispose();
     _list.dispose();
@@ -109,6 +132,31 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
     } else {
       _list.reset();
     }
+    _loadStats();
+  }
+
+  /// All, photos, videos or favorites, as the kind chips show it.
+  String get _kind {
+    final f = _filters;
+    if (f.favorite == true && f.type == null) return 'favorite';
+    return f.type ?? 'all';
+  }
+
+  void _setKind(String kind) {
+    final f = _filters;
+    _set(
+      MediaFilters(
+        q: f.q,
+        category: f.category,
+        tags: f.tags,
+        people: f.people,
+        characters: f.characters,
+        from: f.from,
+        to: f.to,
+        type: kind == 'image' || kind == 'video' ? kind : null,
+        favorite: kind == 'favorite' ? true : null,
+      ),
+    );
   }
 
   MediaFilters _rebuild({
@@ -194,7 +242,14 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
       controller: controller,
       focusNode: focus,
       textInputAction: TextInputAction.search,
-      decoration: const InputDecoration(hintText: 'Search name, place, tag…', border: InputBorder.none),
+      decoration: const InputDecoration(
+        hintText: 'Search photos, people, places or tags…',
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        filled: false,
+        isDense: true,
+      ),
       onSubmitted: (v) => _set(_rebuild(q: v.trim())),
     ),
     optionsViewBuilder: (context, onSelected, options) => Align(
@@ -203,7 +258,7 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
         elevation: 4,
         borderRadius: BorderRadius.circular(8),
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: 320, maxWidth: MediaQuery.sizeOf(context).width - 72),
+          constraints: BoxConstraints(maxHeight: 320, maxWidth: MediaQuery.sizeOf(context).width - 80),
           child: ListView(
             padding: EdgeInsets.zero,
             shrinkWrap: true,
@@ -254,6 +309,22 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
       ),
   ];
 
+  static final _numbers = NumberFormat.decimalPattern();
+  String _number(int n) => _numbers.format(n);
+
+  String _count(MediaStats s, String kind) =>
+      _number(kind == 'favorite' ? s.countFor(null, favorite: true) : s.countFor(kind == 'all' ? null : kind));
+
+  /// One row of chips that scrolls sideways.
+  Widget _chipRow(List<Widget> chips) => SizedBox(
+    height: 46,
+    child: ListView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      children: [for (final c in chips) Padding(padding: const EdgeInsets.only(right: 8), child: Center(child: c))],
+    ),
+  );
+
   void _open(int i) => context.push('/viewer', extra: ViewerArgs(_list.items, i, loadMore: _list.loadMore));
 
   @override
@@ -273,7 +344,15 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
         appBar: selecting && grid
             ? selectionAppBar()
             : AppBar(
-                title: _searchField(),
+                toolbarHeight: 64,
+                title: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    HudLabel('Archive /', color: Hud.accent),
+                    Text('SEARCH', style: TextStyle(fontFamily: Hud.titleFont, fontWeight: FontWeight.w700, fontSize: 28, height: 1)),
+                  ],
+                ),
                 actions: [
                   if (grid && _list.items.isNotEmpty) selectButton(),
                   GridLayout.toggle(
@@ -301,98 +380,176 @@ class _SearchScreenState extends State<SearchScreen> with GroupSelection {
             slivers: [
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      FutureBuilder<List<CategorySummary>>(
-                        future: _categories,
-                        builder: (context, snap) => PopupMenuButton<String>(
-                          onSelected: (v) => _set(v.isEmpty ? _rebuild(clearCategory: true) : _rebuild(category: v)),
-                          itemBuilder: (_) => [
-                            const PopupMenuItem(value: '', child: Text('Any category')),
-                            for (final c in snap.data ?? <CategorySummary>[])
-                              PopupMenuItem(value: c.name, child: Text(c.name)),
-                          ],
-                          child: Chip(
-                            avatar: const Icon(Icons.folder_outlined, size: 18),
-                            label: Text(f.category ?? 'Category'),
-                          ),
-                        ),
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Hud.surface,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Hud.accent),
+                      boxShadow: const [BoxShadow(color: Color(0x22FF7A1A), blurRadius: 16)],
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.search, color: Hud.text),
+                          const SizedBox(width: 10),
+                          Expanded(child: _searchField()),
+                        ],
                       ),
-                      ActionChip(
-                        avatar: const Icon(Icons.person_search_outlined, size: 18),
-                        label: const Text('People'),
-                        onPressed: _addWho,
-                      ),
-                      ActionChip(
-                        avatar: const Icon(Icons.date_range, size: 18),
-                        label: Text(dateText),
-                        onPressed: _pickDates,
-                      ),
-                      if (f.from != null)
-                        ActionChip(label: const Text('Any date'), onPressed: () => _set(_rebuild(clearRange: true))),
-                      ChoiceChip(
-                        label: const Text('Photos'),
-                        selected: f.type == 'image',
-                        onSelected: (on) => _set(on ? _rebuild(type: 'image') : _rebuild(clearType: true)),
-                      ),
-                      ChoiceChip(
-                        label: const Text('Videos'),
-                        selected: f.type == 'video',
-                        onSelected: (on) => _set(on ? _rebuild(type: 'video') : _rebuild(clearType: true)),
-                      ),
-                      FilterChip(
-                        label: const Text('Favorites'),
-                        selected: f.favorite == true,
-                        onSelected: (on) => _set(
-                          MediaFilters(
-                            q: f.q,
-                            category: f.category,
-                            tags: f.tags,
-                            people: f.people,
-                            characters: f.characters,
-                            from: f.from,
-                            to: f.to,
-                            type: f.type,
-                            favorite: on ? true : null,
-                          ),
-                        ),
-                      ),
-                      ..._pills(f),
-                    ],
+                    ),
                   ),
                 ),
               ),
+              SliverToBoxAdapter(
+                child: _chipRow([
+                  for (final (key, label, icon) in const [
+                    ('all', 'All', Icons.grid_view),
+                    ('image', 'Photos', Icons.image_outlined),
+                    ('video', 'Videos', Icons.videocam_outlined),
+                    ('favorite', 'Favorites', Icons.star_border),
+                  ])
+                    ChoiceChip(
+                      avatar: Icon(icon),
+                      label: Text(_stats == null ? label : '$label  ${_count(_stats!, key)}'),
+                      selected: _kind == key,
+                      showCheckmark: false,
+                      onSelected: (_) => _setKind(key),
+                    ),
+                ]),
+              ),
+              SliverToBoxAdapter(
+                child: _chipRow([
+                  ActionChip(
+                    avatar: const Icon(Icons.person_outline),
+                    label: const Text('People'),
+                    onPressed: _addWho,
+                  ),
+                  FutureBuilder<List<CategorySummary>>(
+                    future: _categories,
+                    builder: (context, snap) => PopupMenuButton<String>(
+                      onSelected: (v) => _set(v.isEmpty ? _rebuild(clearCategory: true) : _rebuild(category: v)),
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(value: '', child: Text('Any album')),
+                        for (final c in snap.data ?? <CategorySummary>[]) PopupMenuItem(value: c.name, child: Text(c.name)),
+                      ],
+                      child: Chip(
+                        avatar: const Icon(Icons.folder_outlined),
+                        label: Text(f.category ?? 'Album'),
+                        side: f.category == null ? null : const BorderSide(color: Hud.accent),
+                        backgroundColor: f.category == null ? null : Hud.accentSoft,
+                        labelStyle: f.category == null ? null : const TextStyle(color: Hud.accent),
+                      ),
+                    ),
+                  ),
+                  ChoiceChip(
+                    avatar: const Icon(Icons.calendar_today_outlined),
+                    label: Text(dateText),
+                    selected: f.from != null,
+                    showCheckmark: false,
+                    onSelected: (_) => _pickDates(),
+                  ),
+                  if (f.from != null)
+                    ActionChip(label: const Text('Any date'), onPressed: () => _set(_rebuild(clearRange: true))),
+                ]),
+              ),
+              if (f.people.isNotEmpty || f.characters.isNotEmpty || f.tags.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                    child: Wrap(spacing: 8, runSpacing: 4, children: _pills(f)),
+                  ),
+                ),
+              if (_stats case final stats?)
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 66,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                      children: [
+                        for (final tile in [
+                          StatTile(
+                            icon: Icons.image_outlined,
+                            value: _number(stats.images),
+                            label: 'Photos',
+                            active: f.type == 'image',
+                            onTap: () => _setKind('image'),
+                          ),
+                          StatTile(
+                            icon: Icons.videocam_outlined,
+                            value: _number(stats.videos),
+                            label: 'Videos',
+                            active: f.type == 'video',
+                            onTap: () => _setKind('video'),
+                          ),
+                          StatTile(
+                            icon: Icons.layers_outlined,
+                            value: _number(stats.albums),
+                            label: 'Albums',
+                            onTap: () => context.go('/profiles'),
+                          ),
+                          StatTile(
+                            icon: Icons.person_outline,
+                            value: _number(stats.people),
+                            label: 'People',
+                            onTap: _addWho,
+                          ),
+                          StatTile(
+                            icon: Icons.place_outlined,
+                            value: _number(stats.places),
+                            label: 'Places',
+                            onTap: () => context.go('/map'),
+                          ),
+                        ])
+                          Padding(padding: const EdgeInsets.only(right: 8), child: tile),
+                      ],
+                    ),
+                  ),
+                ),
               SliverToBoxAdapter(
                 child: FutureBuilder(
                   future: _tags,
                   builder: (context, snap) {
                     final data = snap.data;
                     if (data == null) return const SizedBox.shrink();
-                    return SizedBox(
-                      height: 48,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        children: [
-                          // Topic tags only (people and characters use the People picker),
-                          // most used first; selected ones show as pills above.
-                          for (final t in data.topics.where((t) => t.count > 0 && !f.tags.contains(t.name)).take(60))
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ActionChip(
-                                label: Text('#${t.name}'),
-                                onPressed: () => _set(_rebuild(tags: [...f.tags, t.name])),
-                              ),
-                            ),
-                        ],
-                      ),
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SectionHeader('Tags', padding: EdgeInsets.fromLTRB(12, 14, 12, 6)),
+                        SizedBox(
+                          height: 44,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            children: [
+                              // Topic tags only (people and characters use the People picker),
+                              // most used first; selected ones show as pills above.
+                              for (final t in data.topics.where((t) => t.count > 0 && !f.tags.contains(t.name)).take(60))
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: ActionChip(
+                                    label: Text('#${t.name}'),
+                                    onPressed: () => _set(_rebuild(tags: [...f.tags, t.name])),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
                     );
                   },
                 ),
               ),
+              if (!f.isEmpty)
+                SliverToBoxAdapter(
+                  child: SectionHeader(
+                    'Results',
+                    detail: _stats == null ? null : '${_number(_stats!.countFor(f.type, favorite: f.favorite == true))} items',
+                    trailing: const HudLabel('Newest first'),
+                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
+                  ),
+                ),
               if (f.isEmpty)
                 const SliverFillRemaining(
                   hasScrollBody: false,

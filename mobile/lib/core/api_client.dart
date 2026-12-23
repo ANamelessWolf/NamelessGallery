@@ -292,6 +292,12 @@ class ApiClient {
     _page,
   );
 
+  /// Counters for the search screen, with the same filters as [media].
+  Future<MediaStats> mediaStats(MediaFilters filters) => _call(
+    () => _dio.get('/media/stats', queryParameters: filters.toQuery()),
+    (d) => MediaStats.fromJson(d as Map<String, dynamic>),
+  );
+
   Future<TagLists> tags() => _call(() => _dio.get('/media/tags'), (d) {
     final j = d as Map<String, dynamic>;
     List<NameCount> list(String k) =>

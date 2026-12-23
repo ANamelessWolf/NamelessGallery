@@ -115,13 +115,11 @@ class SectionHeader extends StatelessWidget {
             color: Hud.text,
           ),
         ),
-        if (detail != null) ...[
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(detail!, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Hud.muted, fontSize: 13)),
-          ),
-        ],
-        const Spacer(),
+        const SizedBox(width: 10),
+        // The detail takes the free space, so the actions sit at the end.
+        Expanded(
+          child: Text(detail ?? '', overflow: TextOverflow.ellipsis, style: const TextStyle(color: Hud.muted, fontSize: 13)),
+        ),
         ?trailing,
       ],
     ),

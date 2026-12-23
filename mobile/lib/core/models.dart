@@ -291,6 +291,47 @@ class MapCluster {
 String joinNames(List<String> names) =>
     names.any((n) => n.contains(',')) ? '${names.join(';')};' : names.join(',');
 
+/// Counters of the search screen (GET /api/media/stats): files matching the
+/// filters by kind (type and favorite left out), and the library's albums,
+/// people and places.
+class MediaStats {
+  const MediaStats({
+    required this.images,
+    required this.videos,
+    required this.favoriteImages,
+    required this.favoriteVideos,
+    required this.albums,
+    required this.people,
+    required this.places,
+  });
+
+  factory MediaStats.fromJson(Map<String, dynamic> j) {
+    int n(String k) => (j[k] as num?)?.toInt() ?? 0;
+    return MediaStats(
+      images: n('images'),
+      videos: n('videos'),
+      favoriteImages: n('favoriteImages'),
+      favoriteVideos: n('favoriteVideos'),
+      albums: n('albums'),
+      people: n('people'),
+      places: n('places'),
+    );
+  }
+
+  final int images;
+  final int videos;
+  final int favoriteImages;
+  final int favoriteVideos;
+  final int albums;
+  final int people;
+  final int places;
+
+  /// Results for a type (null: both) and, when [favorite], favorites only.
+  int countFor(String? type, {bool favorite = false}) => favorite
+      ? (type == 'image' ? favoriteImages : type == 'video' ? favoriteVideos : favoriteImages + favoriteVideos)
+      : (type == 'image' ? images : type == 'video' ? videos : images + videos);
+}
+
 class MediaFilters {
   const MediaFilters({
     this.category,
