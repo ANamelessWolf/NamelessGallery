@@ -9,6 +9,7 @@ import '../core/home_signal.dart';
 import '../core/media_events.dart';
 import '../core/models.dart';
 import '../core/paged_controller.dart';
+import '../widgets/hud.dart';
 import '../widgets/media_grid.dart';
 import '../widgets/post_card.dart';
 import 'viewer_screen.dart';
@@ -143,7 +144,13 @@ class _FeedScreenState extends State<FeedScreen> with RemovesChangedMedia {
     final width = MediaQuery.sizeOf(context).width;
     final maxWidth = width > 700 ? 620.0 : width;
     return Scaffold(
-      appBar: AppBar(title: const Text('NamelessGallery')),
+      appBar: AppBar(
+        toolbarHeight: 60,
+        title: const BrandMark(),
+        actions: const [
+          Padding(padding: EdgeInsets.only(right: 16), child: HazardStripes()),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: NotificationListener<ScrollNotification>(

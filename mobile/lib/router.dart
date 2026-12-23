@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'core/home_signal.dart';
 import 'core/session.dart';
+import 'core/theme.dart';
 import 'screens/feed_screen.dart';
 import 'screens/map_screen.dart';
 import 'screens/people_screen.dart';
@@ -117,15 +118,95 @@ class HomeShell extends StatelessWidget {
     }
     return Scaffold(
       body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: _go,
-        labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-        destinations: [
-          for (final (icon, selected, label) in _destinations)
-            NavigationDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: label),
-        ],
+      bottomNavigationBar: _HudNavBar(selected: shell.currentIndex, onSelect: _go, destinations: _destinations),
+    );
+  }
+}
+
+/// Bottom bar of the archive-terminal look: icon and label per tab, the
+/// current one orange with a bar under it.
+class _HudNavBar extends StatelessWidget {
+  const _HudNavBar({required this.selected, required this.onSelect, required this.destinations});
+  final int selected;
+  final ValueChanged<int> onSelect;
+  final List<(IconData, IconData, String)> destinations;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Hud.surface,
+        border: Border(top: BorderSide(color: Hud.border)),
       ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 64,
+          child: Row(
+            children: [
+              for (final (i, (icon, selectedIcon, label)) in destinations.indexed)
+                Expanded(
+                  child: Semantics(
+                    selected: i == selected,
+                    button: true,
+                    child: InkWell(
+                      onTap: () => onSelect(i),
+                      child: _NavItem(icon: i == selected ? selectedIcon : icon, label: label, active: i == selected),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({required this.icon, required this.label, required this.active});
+  final IconData icon;
+  final String label;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = active ? Hud.accent : Hud.muted;
+    return Stack(
+      children: [
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: color, size: 24),
+              const SizedBox(height: 3),
+              Text(
+                label.toUpperCase(),
+                style: TextStyle(
+                  fontFamily: Hud.titleFont,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12.5,
+                  letterSpacing: 1.2,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: active ? 44 : 0,
+              height: 3,
+              color: Hud.accent,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
