@@ -94,6 +94,19 @@ export interface CategoryProfile {
   characters: NameCount[];
 }
 
+/** Counters of the search page (GET /api/media/stats). */
+export interface MediaStats {
+  /** Files matching the filters except type and favorite. */
+  images: number;
+  videos: number;
+  favoriteImages: number;
+  favoriteVideos: number;
+  /** Whole library. */
+  albums: number;
+  people: number;
+  places: number;
+}
+
 export interface MediaFilters {
   /** Only files without tags, people or characters. */
   untagged?: boolean;

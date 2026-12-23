@@ -12,6 +12,7 @@ import {
   MapCluster,
   Media,
   MediaFilters,
+  MediaStats,
   MediaVersion,
   NameCount,
   OperationDetail,
@@ -81,6 +82,11 @@ export class ApiService {
 
   media(filters: MediaFilters, cursor: string | null, limit = 60): Observable<Page<Media>> {
     return this.http.get<Page<Media>>('/api/media', { params: toParams({ ...filters, cursor, limit }) });
+  }
+
+  /** Counters for the search page, with the same filters as media(). */
+  mediaStats(filters: MediaFilters): Observable<MediaStats> {
+    return this.http.get<MediaStats>('/api/media/stats', { params: toParams({ ...filters }) });
   }
 
   mediaItem(id: string): Observable<Media> {

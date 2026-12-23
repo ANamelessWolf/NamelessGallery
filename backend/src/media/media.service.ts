@@ -6,7 +6,8 @@ import { copyGroups, type CopyCandidate } from './duplicates.js';
 import { decodeCursor, encodeCursor } from '../common/cursor.js';
 import { Media } from '../database/schemas/media.schema.js';
 import { Tag } from '../database/schemas/tag.schema.js';
-import { afterDateCursor, buildMediaFilter, type DateCursor, type MediaQuery } from './media-query.js';
+import { afterDateCursor, albumFilter, buildMediaFilter, type DateCursor, type MediaQuery } from './media-query.js';
+import { countKinds, type KindRow, type MediaStats } from './media-stats.js';
 import { InjectConfig } from '../config/config.module.js';
 import type { AppConfig } from '../config/env.js';
 import { hostPath, toMediaDto, type MediaDto, type Page } from './media.dto.js';
@@ -52,6 +53,36 @@ export class MediaService {
         hasMore && last
           ? encodeCursor({ t: last.takenAt ? new Date(last.takenAt).toISOString() : null, id: String(last._id) } satisfies DateCursor)
           : null,
+    };
+  }
+
+  /**
+   * Counters of the search page: the files that match the filters by kind
+   * (without `type` and `favorite`, so each chip shows its own count) and the
+   * library's albums, people and places. Hidden files (#NSFW, #Private) are
+   * not counted.
+   */
+  async stats(query: Omit<MediaQuery, 'cursor' | 'limit'>): Promise<MediaStats> {
+    const hidden = await this.settings.hiddenMediaFilter();
+    const matching = { $and: [buildMediaFilter({ ...query, type: undefined, favorite: undefined }, this.config), hidden] };
+    const visible = { $and: [{ missing: false }, hidden] };
+    const inRoot = { $and: [visible, { root: this.config.libraryRoot, category: { $ne: null } }] };
+    const unsorted = { $and: [visible, albumFilter(this.config.unsortedFolder, this.config)] };
+    const [kinds, categories, hasUnsorted, people, places] = await Promise.all([
+      this.media.aggregate<KindRow>([
+        { $match: matching },
+        { $group: { _id: { type: '$type', favorite: '$favorite' }, n: { $sum: 1 } } },
+      ]),
+      this.media.distinct('category', inRoot),
+      this.media.exists(unsorted),
+      this.media.distinct('people', visible),
+      this.media.distinct('placeName', { $and: [visible, { placeName: { $nin: [null, ''] } }] }),
+    ]);
+    return {
+      ...countKinds(kinds),
+      albums: categories.length + (hasUnsorted ? 1 : 0),
+      people: people.length,
+      places: places.length,
     };
   }
 

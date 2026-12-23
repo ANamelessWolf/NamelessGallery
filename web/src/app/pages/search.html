@@ -1,103 +1,208 @@
-<h1>Search</h1>
-<form (ngSubmit)="apply()">
-  <label class="wide">
-    Text (name, description, place, tags)
-    <input name="q" [(ngModel)]="form['q']" placeholder="e.g. mercado" />
-  </label>
-  <label>
-    Category
-    <select name="category" [(ngModel)]="form['category']">
-      <option value="">Any</option>
-      @for (c of categories(); track c.name) {
-        <option [value]="c.name">{{ c.name }}</option>
-      }
-    </select>
-  </label>
-  <label>
-    Subcategory
-    <input name="sub" [(ngModel)]="form['sub']" [disabled]="!form['category']" placeholder="Any" list="subs" />
-  </label>
-  <label>
-    Tags (all of)
-    <input name="tags" [(ngModel)]="form['tags']" placeholder="comida, mercado" list="tag-list" />
-  </label>
-  <label>
-    People (all of)
-    <input name="person" [(ngModel)]="form['person']" placeholder="Ana" list="people-list" />
-  </label>
-  <label>
-    Characters (all of)
-    <input name="character" [(ngModel)]="form['character']" placeholder="Asuka Langley" list="character-list" />
-  </label>
-  <label>
-    From
-    <input type="date" name="from" [(ngModel)]="form['from']" />
-  </label>
-  <label>
-    To
-    <input type="date" name="to" [(ngModel)]="form['to']" />
-  </label>
-  <label>
-    Type
-    <select name="type" [(ngModel)]="form['type']">
-      <option value="">Photos and videos</option>
-      <option value="image">Photos</option>
-      <option value="video">Videos</option>
-    </select>
-  </label>
-  <label>
-    Favorites
-    <select name="favorite" [(ngModel)]="form['favorite']">
-      <option value="">All</option>
-      <option value="true">Only favorites</option>
-    </select>
-  </label>
-  <div class="row">
-    <button class="btn primary" type="submit">Search</button>
-    <button class="btn" type="button" (click)="clear()">Clear</button>
+<header class="page-head">
+  <div class="title">
+    <span class="hud accent">Archive /</span>
+    <h1>Search</h1>
   </div>
-  <datalist id="tag-list">
-    @for (t of allTags().topics; track t.name) {
-      <option [value]="t.name"></option>
-    }
-  </datalist>
-  <datalist id="people-list">
-    @for (p of allTags().people; track p.name) {
-      <option [value]="p.name"></option>
-    }
-  </datalist>
-  <datalist id="character-list">
-    @for (c of allTags().characters; track c.name) {
-      <option [value]="c.name"></option>
-    }
-  </datalist>
-  <datalist id="subs">
-    <option [value]="noSub">(No subcategory)</option>
-  </datalist>
+  <div class="side">
+    <span class="hud">Unified search</span>
+    <span class="hud">Photos · Videos · Albums · Tags</span>
+  </div>
+  <span class="stripes" aria-hidden="true"></span>
+</header>
+
+<form class="searchbar" (ngSubmit)="apply()">
+  <app-icon name="search" />
+  <input name="q" [(ngModel)]="form['q']" placeholder="Search photos, people, places or tags…" aria-label="Search text (name, description, place, tags)" />
+  @if (hasFilters()) {
+    <button type="button" class="clear" (click)="clear()" title="Clear every filter" aria-label="Clear every filter"><app-icon name="close" /></button>
+  }
 </form>
 
+<div class="chips-row kinds" role="group" aria-label="Kind of file">
+  @for (k of kinds; track k.key) {
+    <button type="button" class="chip big" [class.active]="kind() === k.key" [attr.aria-pressed]="kind() === k.key" (click)="setKind(k.key)">
+      <app-icon [name]="k.icon" />
+      {{ k.label }}
+      @if (stats(); as s) {
+        <small>{{ kindCount(s, k.key) | number }}</small>
+      }
+    </button>
+  }
+</div>
+
+<div class="chips-row" role="group" aria-label="Filters">
+  @for (g of groups; track g.key) {
+    <button
+      type="button"
+      class="chip"
+      [class.active]="isSet(g.key) || openGroup() === g.key"
+      [attr.aria-expanded]="openGroup() === g.key"
+      (click)="toggleGroup(g.key)"
+    >
+      <app-icon [name]="g.icon" />
+      {{ g.label }}
+      @if (setLabel(g.key); as l) {
+        <small class="set">{{ l }}</small>
+      }
+      <app-icon name="chevron" class="chev" [class.open]="openGroup() === g.key" />
+    </button>
+  }
+</div>
+
+@if (openGroup(); as g) {
+  <form class="panel filter-panel" (ngSubmit)="apply()">
+    @switch (g) {
+      @case ('people') {
+        <label>
+          People (all of them in each file)
+          <input name="person" [(ngModel)]="form['person']" placeholder="Ana, Luis" list="people-list" />
+        </label>
+        <div class="chips">
+          @for (p of allTags().people.slice(0, 30); track p.name) {
+            <button type="button" class="chip person" (click)="addTag('person', p.name)">{{ p.name }} <small class="muted">{{ p.count }}</small></button>
+          }
+        </div>
+      }
+      @case ('characters') {
+        <label>
+          Characters (all of them in each file)
+          <input name="character" [(ngModel)]="form['character']" placeholder="Asuka Langley" list="character-list" />
+        </label>
+        <div class="chips">
+          @for (c of allTags().characters.slice(0, 30); track c.name) {
+            <button type="button" class="chip character" (click)="addTag('character', c.name)">{{ c.name }} <small class="muted">{{ c.count }}</small></button>
+          }
+        </div>
+      }
+      @case ('tags') {
+        <label>
+          Tags (all of them in each file)
+          <input name="tags" [(ngModel)]="form['tags']" placeholder="comida, mercado" list="tag-list" />
+        </label>
+        <div class="chips">
+          @for (t of allTags().topics.slice(0, 40); track t.name) {
+            <button type="button" class="chip" (click)="addTag('tags', t.name)">#{{ t.name }} <small class="muted">{{ t.count }}</small></button>
+          }
+        </div>
+      }
+      @case ('dates') {
+        <div class="fields">
+          <label>
+            From
+            <input type="date" name="from" [(ngModel)]="form['from']" />
+          </label>
+          <label>
+            To
+            <input type="date" name="to" [(ngModel)]="form['to']" />
+          </label>
+        </div>
+      }
+      @case ('album') {
+        <div class="fields">
+          <label>
+            Album
+            <select name="category" [(ngModel)]="form['category']">
+              <option value="">Any</option>
+              @for (c of categories(); track c.name) {
+                <option [value]="c.name">{{ c.name }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Subcategory
+            <input name="sub" [(ngModel)]="form['sub']" [disabled]="!form['category']" placeholder="Any" list="subs" />
+          </label>
+        </div>
+      }
+    }
+    <div class="row">
+      <button class="btn primary" type="submit">Apply</button>
+      @if (isSet(g)) {
+        <button class="btn" type="button" (click)="clearGroup(g)">Clear</button>
+      }
+      <button class="btn" type="button" (click)="openGroup.set(null)">Close</button>
+    </div>
+  </form>
+}
+
+@if (stats(); as s) {
+  <div class="stats">
+    <button type="button" class="panel stat" [class.active]="kind() === 'image'" (click)="setKind('image')">
+      <app-icon name="image" class="icon" />
+      <span class="value">{{ s.images | number }}</span>
+      <span class="hud">Photos</span>
+    </button>
+    <button type="button" class="panel stat" [class.active]="kind() === 'video'" (click)="setKind('video')">
+      <app-icon name="video" class="icon" />
+      <span class="value">{{ s.videos | number }}</span>
+      <span class="hud">Videos</span>
+    </button>
+    <a class="panel stat" routerLink="/profiles">
+      <app-icon name="albums" class="icon" />
+      <span class="value">{{ s.albums | number }}</span>
+      <span class="hud">Albums</span>
+    </a>
+    <button type="button" class="panel stat" (click)="toggleGroup('people')">
+      <app-icon name="person" class="icon" />
+      <span class="value">{{ s.people | number }}</span>
+      <span class="hud">People</span>
+    </button>
+    <a class="panel stat" routerLink="/map">
+      <app-icon name="pin" class="icon" />
+      <span class="value">{{ s.places | number }}</span>
+      <span class="hud">Places</span>
+    </a>
+  </div>
+}
+
+<datalist id="tag-list">
+  @for (t of allTags().topics; track t.name) {
+    <option [value]="t.name"></option>
+  }
+</datalist>
+<datalist id="people-list">
+  @for (p of allTags().people; track p.name) {
+    <option [value]="p.name"></option>
+  }
+</datalist>
+<datalist id="character-list">
+  @for (c of allTags().characters; track c.name) {
+    <option [value]="c.name"></option>
+  }
+</datalist>
+<datalist id="subs">
+  <option [value]="noSub">(No subcategory)</option>
+</datalist>
+
 @if (!hasFilters()) {
-  <p class="muted small">Popular tags</p>
+  <div class="section-title"><h2>Popular tags</h2></div>
   <div class="chips">
     @for (t of allTags().topics.slice(0, 40); track t.name) {
       <button type="button" class="chip" (click)="addTag('tags', t.name)">#{{ t.name }} <small class="muted">{{ t.count }}</small></button>
     }
   </div>
-  <p class="muted small">People</p>
+  <div class="section-title"><h2>People</h2></div>
   <div class="chips">
     @for (p of allTags().people; track p.name) {
       <button type="button" class="chip person" (click)="addTag('person', p.name)">{{ p.name }} <small class="muted">{{ p.count }}</small></button>
     }
   </div>
   @if (allTags().characters.length) {
-    <p class="muted small">Characters</p>
+    <div class="section-title"><h2>Characters</h2></div>
     <div class="chips">
       @for (c of allTags().characters; track c.name) {
-        <button type="button" class="chip character" (click)="addTag('character', c.name)">🎭 {{ c.name }} <small class="muted">{{ c.count }}</small></button>
+        <button type="button" class="chip character" (click)="addTag('character', c.name)">{{ c.name }} <small class="muted">{{ c.count }}</small></button>
       }
     </div>
   }
 } @else {
+  <div class="section-title">
+    <h2>Results</h2>
+    @if (resultCount() != null) {
+      <span class="muted">{{ resultCount() | number }} items</span>
+    }
+    <span class="end hud">Newest first</span>
+  </div>
   <app-selection-bar [selection]="selection" [items]="list.items()" (changed)="reload()" />
   <app-media-grid
     [items]="list.items()"

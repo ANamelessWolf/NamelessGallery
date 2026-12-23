@@ -31,6 +31,12 @@ export class MediaController {
     return this.media.search(query);
   }
 
+  /** Counters for the search page: same filters as the search. */
+  @Get('stats')
+  stats(@Query({ schema: mediaQuerySchema }) query: MediaQuery) {
+    return this.media.stats(query);
+  }
+
   @Get('tags')
   tags() {
     return this.media.listTags();
