@@ -9,6 +9,26 @@ export function formatDuration(seconds: number | null | undefined): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
 
+/**
+ * A date range in short form, as album cards show it: "5 Oct 2026",
+ * "12 – 28 Oct 2026", "Aug – Oct 2026" or "Dec 2024 – Mar 2025". Days in UTC,
+ * so the same album reads the same everywhere.
+ */
+export function formatDateRange(from: string | null, to: string | null): string {
+  const a = from ? new Date(from) : null;
+  const b = to ? new Date(to) : null;
+  if (!a && !b) return '';
+  const start = a ?? b!;
+  const end = b ?? a!;
+  const part = (d: Date, opts: Intl.DateTimeFormatOptions) => d.toLocaleDateString('en-GB', { timeZone: 'UTC', ...opts });
+  const sameYear = start.getUTCFullYear() === end.getUTCFullYear();
+  const sameMonth = sameYear && start.getUTCMonth() === end.getUTCMonth();
+  if (sameMonth && start.getUTCDate() === end.getUTCDate()) return part(end, { day: 'numeric', month: 'short', year: 'numeric' });
+  if (sameMonth) return `${start.getUTCDate()} – ${part(end, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  if (sameYear) return `${part(start, { month: 'short' })} – ${part(end, { month: 'short', year: 'numeric' })}`;
+  return `${part(start, { month: 'short', year: 'numeric' })} – ${part(end, { month: 'short', year: 'numeric' })}`;
+}
+
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null) return '';
   const units = ['B', 'KB', 'MB', 'GB'];

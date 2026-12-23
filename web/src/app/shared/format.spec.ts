@@ -1,4 +1,4 @@
-import { formatBytes, formatDuration, formatTakenAt } from './format';
+import { formatBytes, formatDateRange, formatDuration, formatTakenAt } from './format';
 import { toParams } from '../core/api.service';
 import { defaultServerUrl, pairingUri } from '../pages/settings';
 
@@ -60,5 +60,19 @@ describe('boundsToBbox', () => {
     expect(boundsToBbox(-100, -10, -90, 10)).toBe('-100,-10,-90,10');
     expect(boundsToBbox(170, -95, 200, 95)).toBe('170,-90,-160,90');
     expect(boundsToBbox(-400, -20, 400, 20)).toBe('-180,-20,180,20');
+  });
+});
+
+describe('formatDateRange', () => {
+  it('shortens what both ends share', () => {
+    expect(formatDateRange('2026-10-05T10:00:00Z', '2026-10-05T18:00:00Z')).toBe('5 Oct 2026');
+    expect(formatDateRange('2026-10-12T10:00:00Z', '2026-10-28T10:00:00Z')).toBe('12 – 28 Oct 2026');
+    expect(formatDateRange('2026-08-02T10:00:00Z', '2026-10-28T10:00:00Z')).toBe('Aug – Oct 2026');
+    expect(formatDateRange('2024-12-30T10:00:00Z', '2025-03-02T10:00:00Z')).toBe('Dec 2024 – Mar 2025');
+  });
+
+  it('works with one end or none', () => {
+    expect(formatDateRange(null, '2026-10-05T10:00:00Z')).toBe('5 Oct 2026');
+    expect(formatDateRange(null, null)).toBe('');
   });
 });

@@ -61,3 +61,24 @@ describe('the unsorted folder as an album', () => {
     expect((await albums(0)).map((a) => a.name)).toEqual(['ánime', 'Beauties', 'Travels']);
   });
 });
+
+describe('album date range and places', () => {
+  it('gives each album its oldest date and its most frequent places', async () => {
+    const aggregate = vi.fn(async (pipeline: Array<{ $match?: Record<string, unknown> }>) => {
+      const match = pipeline[0].$match!;
+      if ('$and' in match) return [{ _id: 'Travels', places: ['Oaxaca', 'Puebla'] }];
+      if (match.category === null) return [];
+      return [
+        { _id: 'Travels', count: 2, photos: 2, videos: 0, latestAt: new Date('2025-03-02'), earliestAt: new Date('2024-12-30'), cover: null, subs: [] },
+        { _id: 'Memes', count: 1, photos: 1, videos: 0, latestAt: null, earliestAt: null, cover: null, subs: [] },
+      ];
+    });
+    const library = { libraryRoot: 'Main', unsortedFolder: '_Por clasificar' } as LibraryService;
+    const settings = { hiddenMediaFilter: async () => ({}) } as unknown as SettingsService;
+    const list = await new CategoriesService({ aggregate } as unknown as Model<Media>, library, settings).list();
+    expect(list.map((a) => [a.name, a.earliestAt, a.latestAt, a.places])).toEqual([
+      ['Memes', null, null, []],
+      ['Travels', '2024-12-30T00:00:00.000Z', '2025-03-02T00:00:00.000Z', ['Oaxaca', 'Puebla']],
+    ]);
+  });
+});

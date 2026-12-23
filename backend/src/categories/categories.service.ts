@@ -13,9 +13,15 @@ export interface CategorySummary {
   photos: number;
   videos: number;
   latestAt: string | null;
+  /** Oldest date taken: with latestAt, the album's date range. */
+  earliestAt: string | null;
+  /** Most frequent place names, up to three. */
+  places: string[];
   cover: MediaDto | null;
   subcategories: number;
 }
+
+const ALBUM_PLACES = 3;
 
 export interface SubcategorySummary {
   /** Null = files directly in the category ("No subcategory"). */
@@ -97,18 +103,32 @@ export class CategoriesService {
           photos: { $sum: { $cond: [{ $eq: ['$type', 'image'] }, 1, 0] } },
           videos: { $sum: { $cond: [{ $eq: ['$type', 'video'] }, 1, 0] } },
           latestAt: { $max: '$takenAt' },
+          earliestAt: { $min: '$takenAt' },
           cover: { $first: '$$ROOT' },
           subs: { $addToSet: '$subcategory' },
         },
       },
     ];
-    const rows = await this.media.aggregate(pipeline);
+    const placesPipeline: PipelineStage[] = [
+      { $match: { $and: [match, { placeName: { $nin: [null, ''] } }] } },
+      { $group: { _id: { category: '$category', place: '$placeName' }, n: { $sum: 1 } } },
+      { $sort: { n: -1, '_id.place': 1 } },
+      { $group: { _id: '$_id.category', places: { $push: '$_id.place' } } },
+      { $project: { places: { $slice: ['$places', ALBUM_PLACES] } } },
+    ];
+    const [rows, placeRows] = await Promise.all([
+      this.media.aggregate(pipeline),
+      this.media.aggregate<{ _id: string | null; places: string[] }>(placesPipeline),
+    ]);
+    const places = new Map(placeRows.map((p) => [p._id, p.places]));
     return rows.map((r) => ({
       name: r._id,
       count: r.count,
       photos: r.photos,
       videos: r.videos,
       latestAt: r.latestAt ? new Date(r.latestAt).toISOString() : null,
+      earliestAt: r.earliestAt ? new Date(r.earliestAt).toISOString() : null,
+      places: places.get(r._id) ?? [],
       cover: r.cover ? toMediaDto(r.cover) : null,
       subcategories: (r.subs as Array<string | null>).filter((s) => s != null).length,
     }));

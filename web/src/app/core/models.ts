@@ -70,6 +70,10 @@ export interface CategorySummary {
   photos: number;
   videos: number;
   latestAt: string | null;
+  /** Oldest date taken: with latestAt, the album's date range. */
+  earliestAt: string | null;
+  /** Most frequent place names, up to three. */
+  places: string[];
   cover: Media | null;
   subcategories: number;
 }
