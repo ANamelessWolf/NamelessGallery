@@ -94,10 +94,6 @@ export function arrangeAlbums(list: CategorySummary[], filter: string, sort: Alb
     }
   `,
   styles: `
-    .page-head { display: flex; align-items: flex-end; gap: 20px; margin: 8px 0 16px; flex-wrap: wrap; }
-    .page-head h1 { font-size: 2.6rem; line-height: 1; margin: 2px 0 0; text-transform: uppercase; }
-    .page-head .accent { color: var(--accent); }
-    .page-head .side { padding-left: 20px; border-left: 1px solid var(--border); }
     .page-head .totals { margin-left: auto; color: var(--text); }
     .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
     .filter { flex: 1; min-width: 220px; display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 0 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--muted); font-size: 1.05rem; }
@@ -123,7 +119,7 @@ export function arrangeAlbums(list: CategorySummary[], filter: string, sort: Alb
     .rows .cover { width: 92px; height: 92px; flex: none; }
     .rows .count { bottom: 4px; right: 4px; font-size: .8rem; padding: 1px 6px; }
     .rows .info { flex: 1; min-width: 0; }
-    @media (max-width: 700px) { .page-head .side { display: none; } .page-head h1 { font-size: 2rem; } .cards { grid-template-columns: 1fr; } }
+    @media (max-width: 700px) { .cards { grid-template-columns: 1fr; } }
   `,
 })
 export class Profiles {

@@ -1,4 +1,11 @@
-<h1>Organize</h1>
+<header class="page-head">
+  <div class="title">
+    <span class="hud accent">Archive /</span>
+    <h1>Organize</h1>
+  </div>
+  <span class="hud side">Inbox, imports and checks</span>
+  <span class="stripes" aria-hidden="true"></span>
+</header>
 
 <nav class="tabs" aria-label="Organize sections">
   <a [routerLink]="[]" [queryParams]="{ tab: 'sources' }" [class.active]="activeTab() === 'sources'">Sources</a>

@@ -34,11 +34,7 @@ import { Selection, SelectionBar } from '../shared/selection';
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './search.html',
   styles: `
-    .page-head { display: flex; align-items: flex-end; gap: 24px; margin: 8px 0 18px; }
-    .page-head h1 { font-size: 2.6rem; line-height: 1; margin: 2px 0 0; text-transform: uppercase; }
-    .page-head .accent { color: var(--accent); }
-    .page-head .side { display: grid; gap: 2px; padding-left: 20px; border-left: 1px solid var(--border); }
-    .page-head .stripes { margin-left: auto; align-self: center; }
+    .page-head .side { display: grid; gap: 2px; }
     .searchbar { display: flex; align-items: center; gap: 12px; padding: 4px 16px; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft), 0 0 24px rgb(255 122 26 / .08); margin-bottom: 14px; font-size: 1.2rem; }
     .searchbar input { flex: 1; border: 0; background: none; padding: 12px 0; font-size: 1.05rem; box-shadow: none; }
     .searchbar input:focus { box-shadow: none; }
@@ -58,8 +54,6 @@ import { Selection, SelectionBar } from '../shared/selection';
     .stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); margin: 6px 0 4px; }
     .stats .stat { width: 100%; }
     @media (max-width: 700px) {
-      .page-head .side, .page-head .stripes { display: none; }
-      .page-head h1 { font-size: 2rem; }
       .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
   `,

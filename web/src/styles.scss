@@ -236,6 +236,59 @@ button.panel {
   }
 }
 
+/** A title at the top of a panel reads like a section heading. */
+.card > h2,
+.panel > h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  &::before {
+    content: '';
+    flex: none;
+    width: 7px;
+    height: 1.1em;
+    background: var(--accent);
+    transform: skewX(-20deg);
+  }
+}
+
+/** Page header: "Archive /" over the big title, a side label, stripes at the end. */
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 8px 0 16px;
+  h1 {
+    font-size: 2.6rem;
+    line-height: 1;
+    margin: 2px 0 0;
+    text-transform: uppercase;
+  }
+  .accent {
+    color: var(--accent);
+  }
+  .side {
+    padding-left: 20px;
+    border-left: 1px solid var(--border);
+  }
+  .stripes {
+    margin-left: auto;
+    align-self: center;
+  }
+  @media (max-width: 700px) {
+    h1 {
+      font-size: 2rem;
+    }
+    .side,
+    .stripes {
+      display: none;
+    }
+  }
+}
+
 /** Small uppercase label of the archive-terminal look. */
 .hud {
   font-family: var(--font-title);

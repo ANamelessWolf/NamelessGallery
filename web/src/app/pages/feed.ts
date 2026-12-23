@@ -24,6 +24,14 @@ export const FEED_PERIODS: Array<{ value: FeedPeriod | null; label: string; hint
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="feed">
+      <header class="page-head">
+        <div class="title">
+          <span class="hud accent">Archive /</span>
+          <h1>Feed</h1>
+        </div>
+        <span class="hud side">Daily mix</span>
+        <span class="stripes" aria-hidden="true"></span>
+      </header>
       <nav class="periods" aria-label="Feed period">
         @for (p of periods; track p.label) {
           <button type="button" class="chip" [class.active]="period() === p.value" [title]="p.hint" (click)="setPeriod(p.value)">
@@ -53,9 +61,8 @@ export const FEED_PERIODS: Array<{ value: FeedPeriod | null; label: string; hint
   `,
   styles: `
     .feed { max-width: 620px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .page-head { margin-bottom: -6px; }
     .periods { display: flex; flex-wrap: wrap; gap: 8px; }
-    .periods .chip { border: 1px solid var(--border); cursor: pointer; font: inherit; color: inherit; }
-    .periods .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   `,
 })
 export class Feed {

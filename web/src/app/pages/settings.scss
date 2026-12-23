@@ -1,26 +1,3 @@
-.page-head {
-  display: flex;
-  align-items: flex-end;
-  gap: 20px;
-  margin: 8px 0 16px;
-  h1 {
-    font-size: 2.6rem;
-    line-height: 1;
-    margin: 2px 0 0;
-    text-transform: uppercase;
-  }
-  .accent {
-    color: var(--accent);
-  }
-  .side {
-    padding-left: 20px;
-    border-left: 1px solid var(--border);
-  }
-  .stripes {
-    margin-left: auto;
-    align-self: center;
-  }
-}
 .overview {
   display: grid;
   gap: 16px;
@@ -116,10 +93,6 @@ section[id] {
 @media (max-width: 800px) {
   .overview {
     grid-template-columns: 1fr;
-  }
-  .page-head .side,
-  .page-head .stripes {
-    display: none;
   }
 }
 .cols {

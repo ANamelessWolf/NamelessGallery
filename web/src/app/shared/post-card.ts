@@ -109,7 +109,6 @@ import { Thumb } from './thumb';
     .media app-thumb { width: 100%; height: 100%; }
     .quick { display: flex; gap: 6px; align-items: center; padding: 8px 10px 0; overflow-x: auto; scrollbar-width: thin; }
     .quick .chip { flex: none; border: 1px solid var(--border); cursor: pointer; font: inherit; color: inherit; white-space: nowrap; }
-    .quick .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
     .quick .chip.busy { opacity: 0.6; cursor: progress; }
     .quick button:disabled { cursor: progress; }
     .star { flex: none; border: 0; background: none; font-size: 1.5rem; line-height: 1; cursor: pointer; color: var(--muted, #999); padding: 0 4px; }

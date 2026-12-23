@@ -27,6 +27,7 @@ import { Thumb } from '../shared/thumb';
           }
         </div>
         <div>
+          <span class="hud accent">Album /</span>
           <h1>{{ p.category.name }}</h1>
           <p class="stats">
             <span><strong>{{ p.category.photos }}</strong> photos</span>
