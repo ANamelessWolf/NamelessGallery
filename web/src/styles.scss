@@ -1,16 +1,23 @@
+// Design tokens and shared parts: see docs/design.md.
 :root {
   color-scheme: dark;
-  --bg: #0b0b0d;
-  --surface: #141418;
-  --surface-2: #1d1d23;
-  --border: #2a2a32;
-  --text: #ececf1;
-  --muted: #9a9aa8;
-  --accent: #6aa9ff;
-  --danger: #ff6b6b;
-  --ok: #52c58a;
-  --radius: 12px;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --bg: #0a0b0e;
+  --surface: #121419;
+  --surface-2: #1a1d24;
+  --border: #2a2e37;
+  --text: #ecedef;
+  --muted: #8d919b;
+  --accent: #ff7a1a;
+  --accent-soft: rgb(255 122 26 / 0.12);
+  --on-accent: #1a0c02;
+  --danger: #ff5a4e;
+  --ok: #3ddc84;
+  --warn: #ffc94d;
+  --radius: 8px;
+  /** Size of the cut corner of panels. */
+  --cut: 10px;
+  --font-title: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  font-family: Barlow, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 * {
@@ -25,6 +32,11 @@ body {
   min-height: 100%;
 }
 
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 a {
   color: inherit;
   text-decoration: none;
@@ -34,7 +46,9 @@ h1,
 h2,
 h3 {
   margin: 0 0 12px;
-  letter-spacing: -0.01em;
+  font-family: var(--font-title);
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .muted {
@@ -47,14 +61,22 @@ h3 {
 
 .btn {
   font: inherit;
+  font-weight: 500;
   padding: 7px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
   cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
   &:hover:not(:disabled) {
     border-color: var(--accent);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   &:disabled {
     opacity: 0.55;
@@ -63,7 +85,7 @@ h3 {
   &.primary {
     background: var(--accent);
     border-color: var(--accent);
-    color: #04101f;
+    color: var(--on-accent);
     font-weight: 600;
   }
   &.danger {
@@ -78,12 +100,18 @@ textarea {
   color: var(--text);
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 7px 10px;
   &:focus {
     outline: none;
     border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
   }
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent);
 }
 
 label {
@@ -96,17 +124,25 @@ label {
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-radius: 999px;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius);
   background: var(--surface-2);
   border: 1px solid var(--border);
-  font-size: 0.85rem;
+  font: inherit;
+  font-size: 0.88rem;
   cursor: pointer;
   color: var(--text);
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+  &:hover {
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  }
   &.active,
   &.primary {
     border-color: var(--accent);
+    background: var(--accent-soft);
     color: var(--accent);
   }
   &.person {
@@ -120,17 +156,137 @@ label {
 .tag {
   font-size: 0.75rem;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--muted);
 }
 
-.card {
+/**
+ * Panel with the bottom-right corner cut. Drawn, not clipped, so popups inside
+ * are not cut off; set --cut-bg when the panel sits on something other than
+ * the page background.
+ */
+.card,
+.panel {
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  border-bottom-right-radius: 0;
   padding: 16px;
+  &::after {
+    content: '';
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: var(--cut);
+    height: var(--cut);
+    background: linear-gradient(
+      to top left,
+      var(--cut-bg, var(--bg)) calc(50% - 0.5px),
+      var(--cut-line, var(--border)) calc(50% - 0.5px) calc(50% + 0.5px),
+      transparent calc(50% + 0.5px)
+    );
+    pointer-events: none;
+  }
+}
+
+a.panel,
+button.panel {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  &:hover,
+  &.active {
+    border-color: var(--accent);
+    --cut-line: var(--accent);
+  }
+}
+
+/** Section heading: orange slash, uppercase title, muted detail, actions at the end. */
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 12px;
+  font-family: var(--font-title);
+  > h1,
+  > h2,
+  > h3 {
+    margin: 0;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  &::before {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 1.25em;
+    background: var(--accent);
+    transform: skewX(-20deg);
+  }
+  > .end {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: Barlow, system-ui, sans-serif;
+  }
+}
+
+/** Small uppercase label of the archive-terminal look. */
+.hud {
+  font-family: var(--font-title);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/** Small square that shows a state. */
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--ok);
+  &.off {
+    background: var(--danger);
+  }
+  &.busy {
+    background: var(--accent);
+  }
+}
+
+/** Decorative warning stripes. */
+.stripes {
+  display: inline-block;
+  width: 56px;
+  height: 18px;
+  background: repeating-linear-gradient(-60deg, var(--accent) 0 6px, transparent 6px 12px);
+}
+
+/** Stat tile: icon, big number, label. */
+.stat {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 10px;
+  padding: 12px 14px;
+  .icon {
+    grid-row: span 2;
+    color: var(--accent);
+    font-size: 1.4rem;
+  }
+  .value {
+    font-family: var(--font-title);
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1;
+  }
 }
 
 .empty {

@@ -4,7 +4,7 @@
 .notice { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
 .error { color: var(--danger); }
 .ok { color: var(--ok); }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
+.card { padding: 14px 16px; margin-bottom: 12px; }
 .card h2 { font-size: 1.05rem; }
 .confirm { border-color: var(--accent); }
 .buttons { display: flex; justify-content: flex-end; gap: 8px; }
