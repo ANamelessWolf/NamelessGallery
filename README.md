@@ -1,6 +1,6 @@
 # NamelessGallery
 
-Self-hosted, Instagram-style gallery to browse and organize the photos and videos of a Windows PC synced with OneDrive. A web app and an Android app (phone and tablet), with NestJS, MongoDB and Redis on Docker. LAN only (use Tailscale or similar for remote access).
+Self-hosted, SocialApp-style gallery to browse and organize the photos and videos of a Windows PC synced with OneDrive. A web app and an Android app (phone and tablet), with NestJS, MongoDB and Redis on Docker. LAN only (use Tailscale or similar for remote access).
 
 The library itself is the source of truth: folders and standard metadata (XMP/IPTC/EXIF/QuickTime). MongoDB is an index that a scan can rebuild. Nothing leaves your network.
 
