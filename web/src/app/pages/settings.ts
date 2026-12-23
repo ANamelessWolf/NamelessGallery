@@ -1,10 +1,11 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import QRCode from 'qrcode';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { CategorySummary, Device, LibraryStatus, UserSettings } from '../core/models';
+import { Icon, IconName } from '../shared/icon';
 
 /** Payload of the QR code the Android app scans: server URL + device token. */
 export function pairingUri(server: string, token: string): string {
@@ -27,7 +28,7 @@ export function isLoopback(origin: string): boolean {
 
 @Component({
   selector: 'app-settings',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, DecimalPipe, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
@@ -49,6 +50,18 @@ export class Settings {
   readonly openedOnLoopback = isLoopback(location.origin);
   readonly serverUrls = computed(() => [...new Set([...(this.status()?.publicUrls ?? []), location.origin])]);
   newDeviceName = 'Android';
+
+  /** Shortcuts to the sections below. */
+  readonly quick: ReadonlyArray<{ id: string; title: string; detail: string; icon: IconName }> = [
+    { id: 'library', title: 'Library', detail: 'Scans and folder checks', icon: 'server' },
+    { id: 'feed', title: 'Feed', detail: 'Order and albums in it', icon: 'sync' },
+    { id: 'privacy', title: 'Privacy', detail: '#NSFW and #Private', icon: 'eyeOff' },
+    { id: 'devices', title: 'Devices', detail: 'Pair and revoke', icon: 'shield' },
+  ];
+
+  goTo(id: string): void {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   constructor() {
     this.api.settings().subscribe((s) => this.settings.set(s));

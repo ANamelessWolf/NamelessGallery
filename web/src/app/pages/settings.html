@@ -1,7 +1,64 @@
-<h1>Settings</h1>
+<header class="page-head">
+  <div class="title">
+    <span class="hud accent">Archive /</span>
+    <h1>Settings</h1>
+  </div>
+  <span class="hud side">System configuration</span>
+  <span class="stripes" aria-hidden="true"></span>
+</header>
+
+<div class="overview">
+  <div class="panel status">
+    <div class="state">
+      <span class="dot" [class.off]="!status()"></span>
+      <div>
+        <span class="hud">System</span>
+        <strong>{{ status() ? 'Online' : 'Connecting…' }}</strong>
+      </div>
+    </div>
+    @if (status(); as st) {
+      <dl>
+        <div>
+          <dt><app-icon name="albums" /> Library</dt>
+          <dd>{{ st.counts.total | number }} files</dd>
+        </div>
+        <div>
+          <dt><app-icon name="shield" /> Mode</dt>
+          <dd [class.ok]="st.mediaMode === 'rw'">{{ st.mediaMode === 'rw' ? 'Read-write' : 'Read-only' }}</dd>
+        </div>
+        <div>
+          <dt><app-icon name="image" /> Thumbnails</dt>
+          <dd>{{ st.counts.pendingThumbs ? (st.counts.pendingThumbs | number) + ' pending' : 'Up to date' }}</dd>
+        </div>
+        <div>
+          <dt><app-icon name="sync" /> Last scan</dt>
+          <dd>
+            @if (st.lastScan; as r) {
+              {{ r.finishedAt | date: 'short' }}
+              <span [class]="r.errors.length ? 'bad' : 'ok'" [title]="r.errors.length ? r.errors.length + ' errors' : 'No errors'">{{ r.errors.length ? '!' : '✓' }}</span>
+            } @else {
+              Never
+            }
+          </dd>
+        </div>
+      </dl>
+    }
+  </div>
+  <nav class="quick" aria-label="Sections">
+    @for (q of quick; track q.id) {
+      <button type="button" class="panel" (click)="goTo(q.id)">
+        <app-icon [name]="q.icon" class="icon" />
+        <strong>{{ q.title }}</strong>
+        <span class="muted small">{{ q.detail }}</span>
+        <app-icon name="chevron" class="go" />
+      </button>
+    }
+  </nav>
+</div>
+
 <div class="cols">
-  <section class="card">
-    <h2>Feed</h2>
+  <section class="card" id="feed">
+    <div class="section-title"><h2>Feed</h2></div>
     @if (settings(); as s) {
       <label>
         Order
@@ -21,8 +78,8 @@
     }
   </section>
 
-  <section class="card">
-    <h2>Albums in the feed</h2>
+  <section class="card" id="feed-albums">
+    <div class="section-title"><h2>Albums in the feed</h2></div>
     <p class="muted small">
       The daily feed shows the albums that are on. New albums are on until you turn them off. They still show in Albums
       and search. Shared with the Android app.
@@ -43,8 +100,8 @@
     }
   </section>
 
-  <section class="card">
-    <h2>Hidden tags</h2>
+  <section class="card" id="privacy">
+    <div class="section-title"><h2>Hidden tags</h2></div>
     <p class="muted small">
       Files with these tags are left out of the feed, profiles, search and map unless their switch is on. A file with
       both tags shows only when both are on. Shared with the Android app.
@@ -61,8 +118,8 @@
     }
   </section>
 
-  <section class="card">
-    <h2>Devices</h2>
+  <section class="card" id="devices">
+    <div class="section-title"><h2>Devices</h2></div>
     <p class="muted small">Pair the Android app: create a device and scan the QR code from the app's setup screen.</p>
     <div class="row">
       <label>Device name <input [(ngModel)]="newDeviceName" /></label>
@@ -114,8 +171,8 @@
     <button class="btn" type="button" (click)="logout()">Unpair this browser</button>
   </section>
 
-  <section class="card wide">
-    <h2>Library</h2>
+  <section class="card wide" id="library">
+    <div class="section-title"><h2>Library</h2></div>
     @if (status(); as st) {
       <p>
         Mode: <strong>{{ st.mediaMode === 'rw' ? 'read-write' : 'read-only' }}</strong> · roots: {{ st.roots.join(', ') }} ·
