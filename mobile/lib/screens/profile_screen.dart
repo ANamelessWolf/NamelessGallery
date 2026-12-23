@@ -6,7 +6,9 @@ import '../core/api_client.dart';
 import '../core/media_events.dart';
 import '../core/models.dart';
 import '../core/paged_controller.dart';
+import '../core/theme.dart';
 import '../widgets/group_selection.dart';
+import '../widgets/hud.dart';
 import '../widgets/media_grid.dart';
 import '../widgets/post_card.dart';
 import '../widgets/thumb.dart';
@@ -144,7 +146,20 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
         appBar: selecting && grid
             ? selectionAppBar()
             : AppBar(
-                title: Text(widget.name),
+                toolbarHeight: 64,
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const HudLabel('Album /', color: Hud.accent),
+                    Text(
+                      widget.name.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontFamily: Hud.titleFont, fontWeight: FontWeight.w700, fontSize: 26, height: 1),
+                    ),
+                  ],
+                ),
                 actions: [
                   if (grid) selectButton(),
                   GridLayout.toggle(
@@ -222,11 +237,10 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
   }
 
   Widget _header(CategoryProfile p) {
-    final theme = Theme.of(context);
     Widget stat(int n, String label) => Column(
       children: [
-        Text('$n', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-        Text(label, style: theme.textTheme.bodySmall),
+        Text('$n', style: const TextStyle(fontFamily: Hud.titleFont, fontWeight: FontWeight.w700, fontSize: 24, height: 1.1)),
+        HudLabel(label, size: 10.5),
       ],
     );
     return Column(
@@ -236,13 +250,17 @@ class _ProfileScreenState extends State<ProfileScreen> with RemovesChangedMedia,
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 42,
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: const BoxDecoration(shape: BoxShape.circle, border: Border.fromBorderSide(BorderSide(color: Hud.accent, width: 2))),
+                child: CircleAvatar(
+                radius: 40,
                 child: p.category.cover == null
                     ? null
                     : ClipOval(
                         child: SizedBox.expand(child: MediaThumb(media: p.category.cover!, showBadges: false)),
                       ),
+                ),
               ),
               const SizedBox(width: 24),
               Expanded(

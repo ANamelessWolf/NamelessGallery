@@ -154,6 +154,8 @@ ThemeData buildTheme() {
       backgroundColor: Hud.surface2,
       selectedColor: Hud.accentSoft,
       checkmarkColor: Hud.accent,
+      // Selected chips are marked by their orange border and text, not a check.
+      showCheckmark: false,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Hud.radius)),
       side: WidgetStateBorderSide.resolveWith(
         (states) => BorderSide(color: states.contains(WidgetState.selected) ? Hud.accent : Hud.border),
