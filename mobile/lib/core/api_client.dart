@@ -445,5 +445,8 @@ class ApiClient {
   static String avatarUrl(String contactId, String hash) =>
       '/api/contacts/${Uri.encodeComponent(contactId)}/avatar?v=$hash';
 
+  Future<LibraryStatus> libraryStatus() =>
+      _call(() => _dio.get('/library/status'), (d) => LibraryStatus.fromJson(d as Map<String, dynamic>));
+
   Future<void> sync() => _call(() => _dio.post('/library/scan', data: <String, dynamic>{}), (_) {});
 }

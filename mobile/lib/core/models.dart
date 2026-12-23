@@ -304,6 +304,39 @@ class MapCluster {
 String joinNames(List<String> names) =>
     names.any((n) => n.contains(',')) ? '${names.join(';')};' : names.join(',');
 
+/// What the settings screen shows of the server (GET /api/library/status).
+class LibraryStatus {
+  const LibraryStatus({
+    required this.files,
+    required this.readOnly,
+    required this.pendingThumbs,
+    this.lastScanAt,
+    this.lastScanErrors = 0,
+    this.scanning = false,
+  });
+
+  factory LibraryStatus.fromJson(Map<String, dynamic> j) {
+    final counts = j['counts'] as Map<String, dynamic>? ?? const {};
+    final last = j['lastScan'] as Map<String, dynamic>?;
+    final scan = j['scan'] as Map<String, dynamic>?;
+    return LibraryStatus(
+      files: (counts['total'] as num?)?.toInt() ?? 0,
+      readOnly: j['mediaMode'] != 'rw',
+      pendingThumbs: (counts['pendingThumbs'] as num?)?.toInt() ?? 0,
+      lastScanAt: last?['finishedAt'] == null ? null : DateTime.parse(last!['finishedAt'] as String),
+      lastScanErrors: (last?['errors'] as List<dynamic>?)?.length ?? 0,
+      scanning: const ['waiting', 'active', 'delayed'].contains(scan?['state']),
+    );
+  }
+
+  final int files;
+  final bool readOnly;
+  final int pendingThumbs;
+  final DateTime? lastScanAt;
+  final int lastScanErrors;
+  final bool scanning;
+}
+
 /// Counters of the search screen (GET /api/media/stats): files matching the
 /// filters by kind (type and favorite left out), and the library's albums,
 /// people and places.
